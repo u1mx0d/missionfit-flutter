@@ -90,3 +90,9 @@ Modüller aynı kalıyor:
 - **Açık hata:** antrenman bitirince özet ekranına geçişte donma (ANR), yeniden üretilemedi. Bir sonraki donmada telefon bağlıyken debug VM service'e bağlanıp Dart yığını alınacak.
 - Google girişi çıkıştan 1-2 dk sonra başarısız oluyordu; yeniden üretilemedi. Hata ayrıntısı artık logcat'te `Auth hatası`.
 - APK: `flutter build apk --debug --dart-define-from-file=env.json` (env.json unutulursa splash'te takılır).
+
+## 2026-11-25: Antigravity düzeni + hazır programlar (KALDIĞIN YER)
+- **Yeni çalışma düzeni:** Kodu Antigravity CLI (`agy`, Gemini aboneliği) yazar, Claude plan + inceleme (format/analyze/test/commit) yapar. Gemini CLI artık abonelerde çalışmıyor. Çağrı ve kurallar Claude hafızasında (`agy-code-delegation`). `--dangerously-skip-permissions` güvenlik denetimine takılıyor → `--mode accept-edits`.
+- **Hazır programlar yeniden tasarlandı** (`b920900`, plan `docs/superpowers/plans/2026-11-25-hazir-programlar.md`): seviyeye göre gruplu liste, dokununca ayrıntı penceresi + Başlat. Antigravity yazdı, 1 satır düzeltme. APK telefona kuruldu; kullanıcının denemesi bekleniyor.
+- **Push edilmedi:** `3e7b806` (2b planı) ve `b920900`. `git push` auto mode denetimine takıldı; kullanıcı `! git push` ile ya da izin vererek gönderecek.
+- **Sıradaki:** Aşama 2b planı `docs/superpowers/plans/2026-11-25-asama-2b-akilli-antrenman.md` (9 görev) kullanıcı onayını bekliyor. Onaydan sonra Görev 1-3 (saf kurallar) Antigravity'ye verilir. Tek açık soru: motivasyon satırı `Dips: bu hafta …` biçimi (spec'teki `Dips'te` yerine) uygun mu.
