@@ -124,6 +124,20 @@ class TemplateOption {
   final int exerciseCount;
 }
 
+/// Hazır programdaki tek hareket satırı (önizleme).
+class TemplateExerciseLine {
+  const TemplateExerciseLine({
+    required this.nameTr,
+    required this.sets,
+    this.reps,
+    this.durationSeconds,
+  });
+  final String nameTr;
+  final int sets;
+  final int? reps;
+  final int? durationSeconds;
+}
+
 /// Antrenman sekmesinin okuma sorguları (yazım: `WorkoutRepository`).
 class WorkoutQueries {
   WorkoutQueries(this._db);
@@ -423,6 +437,27 @@ class WorkoutQueries {
           equipment: r.read(_db.exercises.equipment)!,
           targetSets: r.read(te.sets)!,
           restSeconds: r.read(te.restSeconds)!,
+        ),
+    ];
+  }
+
+  /// Programın hareketleri (`orderIndex` sırasıyla), katalog adlarıyla.
+  Future<List<TemplateExerciseLine>> templateExercises(String templateId) async {
+    final te = _db.workoutTemplateExercises;
+    final rows =
+        await (_db.select(te).join([
+                innerJoin(_db.exercises, _db.exercises.id.equalsExp(te.exerciseId)),
+              ])
+              ..where(te.templateId.equals(templateId))
+              ..orderBy([OrderingTerm.asc(te.orderIndex)]))
+            .get();
+    return [
+      for (final r in rows)
+        TemplateExerciseLine(
+          nameTr: r.read(_db.exercises.nameTr)!,
+          sets: r.read(te.sets)!,
+          reps: r.read(te.reps),
+          durationSeconds: r.read(te.durationSeconds),
         ),
     ];
   }

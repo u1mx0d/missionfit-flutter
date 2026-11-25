@@ -53,3 +53,13 @@ String formatSeconds(int s) {
   final ss = (s % 60).toString().padLeft(2, '0');
   return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
 }
+
+/// Sondaki ` (<levelLabel>)` parantezini yalnızca [levelLabel] ile eşleşirse atar.
+String displayTemplateName(String nameTr, String levelLabel) {
+  if (levelLabel.isEmpty) return nameTr;
+  final suffix = ' ($levelLabel)';
+  if (nameTr.endsWith(suffix)) {
+    return nameTr.substring(0, nameTr.length - suffix.length).trimRight();
+  }
+  return nameTr;
+}

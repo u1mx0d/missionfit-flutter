@@ -23,6 +23,7 @@ import 'body_map_legend.dart';
 import 'focus_widgets.dart' show FocusCta;
 import 'stale_workout.dart';
 import 'start_workout_screen.dart' show startOrResume;
+import 'template_sheet.dart';
 
 /// Bölgenin ekranda görünen adı: "göğüs" → "Göğüs".
 String regionTitle(BodyRegion r) {
@@ -701,11 +702,69 @@ class _Templates extends ConsumerWidget {
   const _Templates({required this.onStart});
   final ValueChanged<TemplateOption> onStart;
 
+  static const _levelOrder = ['beginner', 'intermediate', 'advanced'];
   static const _levels = {'beginner': 'Başlangıç', 'intermediate': 'Orta', 'advanced': 'İleri'};
+
+  List<({String label, List<TemplateOption> items})> _groupTemplates(List<TemplateOption> list) {
+    final byLevel = <String, List<TemplateOption>>{};
+    for (final tpl in list) {
+      (byLevel[tpl.level] ??= []).add(tpl);
+    }
+    final groups = <({String label, List<TemplateOption> items})>[];
+    for (final key in _levelOrder) {
+      final items = byLevel.remove(key);
+      if (items != null) groups.add((label: _levels[key]!, items: items));
+    }
+    for (final e in byLevel.entries) {
+      groups.add((label: e.key, items: e.value));
+    }
+    return groups;
+  }
+
+  Widget _templateRow(BuildContext context, MfTheme t, TemplateOption tpl, String levelLabel) {
+    final title = displayTemplateName(tpl.nameTr, levelLabel);
+    return Semantics(
+      button: true,
+      label: '$title, $levelLabel, ${tpl.exerciseCount} hareket. Ayrıntılar',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: () async {
+          if (await showTemplateSheet(context, tpl, levelLabel) && context.mounted) {
+            onStart(tpl);
+          }
+        },
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: t.border)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(color: t.text, fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${tpl.exerciseCount} hareket',
+                style: TextStyle(color: t.textMuted, fontSize: 13),
+              ),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right_rounded, color: t.textMuted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = mf(context);
+    final mono = _isMono(t);
     final templates = ref.watch(workoutTemplatesProvider);
     final list = templates.value;
     return Column(
@@ -729,50 +788,24 @@ class _Templates extends ConsumerWidget {
             style: TextStyle(color: t.textMuted, fontSize: 14),
           )
         else
-          for (final tpl in list)
-            Semantics(
-              button: true,
-              label:
-                  '${tpl.nameTr}, ${_levels[tpl.level] ?? tpl.level}, '
-                  '${tpl.exerciseCount} hareket. Başlat',
-              excludeSemantics: true,
-              child: InkWell(
-                onTap: () => onStart(tpl),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 56),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: t.border)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tpl.nameTr,
-                              style: TextStyle(
-                                color: t.text,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${_levels[tpl.level] ?? tpl.level} · ${tpl.exerciseCount} hareket'
-                              '${tpl.description.isEmpty ? '' : ' · ${tpl.description}'}',
-                              style: TextStyle(color: t.textMuted, fontSize: 13),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(Icons.play_arrow_rounded, color: t.textMuted),
-                    ],
+          for (final group in _groupTemplates(list)) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  mono ? turkishUpper(group.label) : group.label,
+                  style: TextStyle(
+                    color: t.textMuted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.2,
                   ),
                 ),
               ),
             ),
+            for (final tpl in group.items) _templateRow(context, t, tpl, group.label),
+          ],
       ],
     );
   }

@@ -179,9 +179,16 @@ class _FakeQueries extends Fake implements WorkoutQueries {
   final regionCalls = <BodyRegion>[];
   final searches = <String>[];
 
+  static const _defaultTemplateExercises = [
+    TemplateExerciseLine(nameTr: 'Squat', sets: 3, reps: 10),
+    TemplateExerciseLine(nameTr: 'Plank', sets: 3, durationSeconds: 30),
+    TemplateExerciseLine(nameTr: 'Barfiks', sets: 4),
+  ];
+
   /// Verilirse katalog akışları bunlardan gelir (senkron/hata senaryoları).
   Stream<List<MuscleGroupOption>> Function()? groupsStream;
   Stream<List<TemplateOption>> Function()? templatesStream;
+  Future<List<TemplateExerciseLine>> Function(String templateId)? templateExercisesCall;
   int templateSubscriptions = 0;
 
   @override
@@ -196,6 +203,10 @@ class _FakeQueries extends Fake implements WorkoutQueries {
 
   @override
   Future<List<PlannedExercise>> templatePlan(String templateId) async => _templatePlan;
+
+  @override
+  Future<List<TemplateExerciseLine>> templateExercises(String templateId) =>
+      templateExercisesCall?.call(templateId) ?? Future.value(_defaultTemplateExercises);
 
   @override
   Future<List<ExerciseOption>> exercisesForRegion(String userId, BodyRegion region) async {
@@ -301,6 +312,8 @@ Future<_Ctx> _pump(
         (ref) => Stream.value(Profile(userId: 'u1', createdAt: 'x', updatedAt: 'x')),
       ),
       todayProvider.overrideWith(_FixedToday.new),
+      // Sahte antrenmanlar 2026-11-20'de başlıyor; gerçek saat "yarım kalmış" saydırmasın.
+      clockProvider.overrideWithValue(() => DateTime.utc(2026, 11, 20, 12)),
       workoutRepositoryProvider.overrideWithValue(repo),
       workoutQueriesProvider.overrideWithValue(queries),
       weeklyBodyMapProvider.overrideWith((ref) => weekStream ?? Stream.value(_week())),
@@ -604,20 +617,98 @@ void main() {
       expect(find.text('Tekrarla'), findsNothing);
     });
 
-    testWidgets('Hazır programlar: 10 şablon, dokununca şablon planıyla başlar', (t) async {
+    testWidgets('Hazır programlar: seviyeye göre gruplu, pencereden Başlat ile başlar', (t) async {
       final c = await _pump(t);
       await _scrollTo(t, find.text('Hazır programlar'));
       await _scrollTo(t, find.text('Program 10'));
+      expect(find.text('Başlangıç', skipOffstage: false), findsOneWidget);
+      expect(find.text('Orta', skipOffstage: false), findsOneWidget);
+      expect(find.text('İleri', skipOffstage: false), findsNothing);
+      expect(find.textContaining('Açıklama', skipOffstage: false), findsNothing);
       for (var i = 1; i <= 10; i++) {
         expect(find.text('Program $i', skipOffstage: false), findsOneWidget);
       }
+
       await t.tap(find.text('Program 10'));
+      await t.pumpAndSettle();
+      expect(find.text('Orta · 4 hareket'), findsOneWidget);
+      expect(find.text('Açıklama 10'), findsOneWidget);
+      expect(find.text('Squat'), findsOneWidget);
+      expect(find.text('3 × 10'), findsOneWidget);
+      expect(find.text('4 set'), findsOneWidget);
+      expect(c.repo.starts, isEmpty);
+      expect(c.location, '/antrenman');
+
+      await t.tap(find.widgetWithText(FilledButton, 'Başlat'));
       await t.pumpAndSettle();
       final s = c.repo.starts.single;
       expect(s.plan, _templatePlan);
       expect(s.templateId, 't10');
       expect(s.name, 'Program 10');
       expect(c.location, '/antrenman/odak');
+    });
+
+    testWidgets('Hazır programlar: pencere aşağı kaydırılıp kapatılınca başlamaz', (t) async {
+      final c = await _pump(t);
+      await _scrollTo(t, find.text('Program 10'));
+      await t.tap(find.text('Program 10'));
+      await t.pumpAndSettle();
+      expect(find.text('Açıklama 10'), findsOneWidget);
+
+      await t.fling(find.text('Açıklama 10'), const Offset(0, 400), 1000);
+      await t.pumpAndSettle();
+      expect(find.text('Açıklama 10'), findsNothing);
+      expect(c.repo.starts, isEmpty);
+      expect(c.location, '/antrenman');
+    });
+
+    testWidgets('Hazır programlar: seviye sırası, bilinmeyen seviye ve parantez atma', (t) async {
+      await _pump(
+        t,
+        setupQueries: (q) => q.templatesStream = () => Stream.value(const [
+          TemplateOption(
+            id: 'a',
+            nameTr: 'Kuvvet (İleri)',
+            description: 'A',
+            level: 'advanced',
+            exerciseCount: 3,
+          ),
+          TemplateOption(
+            id: 'u',
+            nameTr: 'Özel',
+            description: 'B',
+            level: 'custom',
+            exerciseCount: 2,
+          ),
+          TemplateOption(
+            id: 'b',
+            nameTr: 'Full Body (Başlangıç)',
+            description: 'C',
+            level: 'beginner',
+            exerciseCount: 5,
+          ),
+        ]),
+      );
+      await _scrollTo(t, find.text('custom'));
+      expect(find.text('Full Body', skipOffstage: false), findsOneWidget);
+      expect(find.text('Full Body (Başlangıç)', skipOffstage: false), findsNothing);
+      expect(find.text('Kuvvet', skipOffstage: false), findsOneWidget);
+      expect(find.text('Orta', skipOffstage: false), findsNothing);
+      double y(String s) => t.getTopLeft(find.text(s, skipOffstage: false)).dy;
+      expect(y('Başlangıç'), lessThan(y('İleri')));
+      expect(y('İleri'), lessThan(y('custom')));
+    });
+
+    testWidgets('Hazır programlar: hareketler yüklenemezse hata mesajı görünür', (t) async {
+      await _pump(
+        t,
+        setupQueries: (q) => q.templateExercisesCall = (_) => Future.error(StateError('db')),
+      );
+      await _scrollTo(t, find.text('Program 1'));
+      await t.tap(find.text('Program 1'));
+      await t.pumpAndSettle();
+      expect(find.text('Hareketler yüklenemedi.'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Başlat'), findsOneWidget);
     });
 
     testWidgets('aktif antrenman varsa en üstte Devam et kartı', (t) async {

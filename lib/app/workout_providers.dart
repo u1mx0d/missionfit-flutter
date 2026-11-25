@@ -15,6 +15,7 @@ export '../data/workout/workout_queries.dart'
         MuscleGroupOption,
         RecentWorkout,
         SessionSummaryData,
+        TemplateExerciseLine,
         TemplateOption,
         WeeklyBodyMap,
         WorkoutQueries;
@@ -84,6 +85,12 @@ final muscleGroupsProvider = StreamProvider<List<MuscleGroupOption>>(
 final workoutTemplatesProvider = StreamProvider<List<TemplateOption>>(
   (ref) => ref.watch(workoutQueriesProvider).watchTemplates(),
 );
+
+/// Hazır programın hareket listesi (alt pencerede önizleme için).
+final templateExercisesProvider = FutureProvider.autoDispose
+    .family<List<TemplateExerciseLine>, String>(
+      (ref, templateId) => ref.watch(workoutQueriesProvider).templateExercises(templateId),
+    );
 
 /// Varsayılan dinlenme (sn); hareketin hatırlanan süresi varsa sayaç onu kullanır.
 const defaultRestSeconds = 90;

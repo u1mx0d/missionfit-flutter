@@ -25,5 +25,12 @@ void main() {
       expect(formatClock(3725), '1:02:05');
       expect(formatClock(65), '01:05');
     });
+
+    test('displayTemplateName', () {
+      expect(displayTemplateName('Full Body (Başlangıç)', 'Başlangıç'), 'Full Body');
+      expect(displayTemplateName('Kuvvet (İleri)', 'İleri'), 'Kuvvet');
+      expect(displayTemplateName('Göğüs - Triceps', 'Orta'), 'Göğüs - Triceps');
+      expect(displayTemplateName('X (Başka)', 'Orta'), 'X (Başka)');
+    });
   });
 }
