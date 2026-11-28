@@ -326,6 +326,10 @@ void main() {
     expect(find.text('128 / 160 g', findRichText: true), findsOneWidget);
     expect(find.text('170 / 295 g', findRichText: true), findsOneWidget);
     expect(find.text('52 / 65 g', findRichText: true), findsOneWidget);
+    // Doluluk çubuğu gerçekten görünür (yükseklik > 0, genişlik orana göre).
+    final fill = t.getSize(find.byKey(const Key('macro-fill-PROTEİN')));
+    expect(fill.height, greaterThan(0));
+    expect(fill.width, greaterThan(0));
   });
 
   testWidgets('şeritte gelecek gün dokunulmaz, geçmiş gün seçilebilir ve Bugün döner', (t) async {

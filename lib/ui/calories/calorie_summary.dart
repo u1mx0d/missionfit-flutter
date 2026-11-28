@@ -361,9 +361,17 @@ class _MacroCell extends StatelessWidget {
               child: Stack(
                 children: [
                   Positioned.fill(child: ColoredBox(color: t.border)),
-                  FractionallySizedBox(
-                    widthFactor: ratio,
-                    child: ColoredBox(color: color),
+                  // Yükseklik açıkça 1: Stack gevşek kısıt verir, yoksa dolgu 0 yükseklikte kalır.
+                  Positioned.fill(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        key: Key('macro-fill-$label'),
+                        widthFactor: ratio,
+                        heightFactor: 1,
+                        child: ColoredBox(color: color),
+                      ),
+                    ),
                   ),
                 ],
               ),
