@@ -19,6 +19,7 @@ class CalorieSummary extends StatelessWidget {
     required this.burnedKcal,
     required this.hasEntries,
     this.onSetTarget,
+    this.showMacros = true,
   });
 
   final LocalDate selectedDate;
@@ -28,6 +29,7 @@ class CalorieSummary extends StatelessWidget {
   final double burnedKcal;
   final bool hasEntries;
   final VoidCallback? onSetTarget;
+  final bool showMacros;
 
   @override
   Widget build(BuildContext context) {
@@ -70,8 +72,10 @@ class CalorieSummary extends StatelessWidget {
         else
           const SizedBox(height: 14),
         _ThreeColumns(summary: summary),
-        const SizedBox(height: 12),
-        _MacroRow(totals: summary.totals, targets: macroTargets),
+        if (showMacros) ...[
+          const SizedBox(height: 12),
+          _MacroRow(totals: summary.totals, targets: macroTargets),
+        ],
       ],
     );
   }

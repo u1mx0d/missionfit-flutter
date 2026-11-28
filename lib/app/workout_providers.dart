@@ -53,6 +53,13 @@ final recentWorkoutsProvider = FutureProvider<List<RecentWorkout>>((ref) {
   return ref.watch(workoutQueriesProvider).recent(userId);
 });
 
+/// Belirli bir günde (`YYYY-MM-DD`) tamamlanan antrenmanlardan yakılan tahmini toplam kalori.
+final burnedKcalProvider = FutureProvider.family<double, String>((ref, localDate) async {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return 0;
+  return ref.watch(workoutQueriesProvider).burnedKcalOn(userId, localDate);
+});
+
 /// Antrenman özeti: oturumun kendisi, yalnızca bu oturumun maketi ve kırılan rekorlar.
 typedef WorkoutSummaryView = ({
   SessionSummaryData data,

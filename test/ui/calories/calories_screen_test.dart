@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:missionfit/app/food_providers.dart';
 import 'package:missionfit/app/profile_controller.dart';
 import 'package:missionfit/app/today_provider.dart';
+import 'package:missionfit/app/workout_providers.dart';
 import 'package:missionfit/domain/calories.dart';
 import 'package:missionfit/domain/dates.dart';
 import 'package:missionfit/domain/food.dart';
@@ -100,6 +101,7 @@ Future<ProviderContainer> _pump(
   WidgetTester tester, {
   Map<LocalDate, List<LoggedFood>> foodsByDate = const {},
   Map<LocalDate, double> kcalByDate = const {},
+  Map<LocalDate, double> burnedByDate = const {},
   Profile? profile,
   bool nullProfile = false,
   Today today = const Today(date: _todayDate, minutes: 17 * 60),
@@ -126,6 +128,7 @@ Future<ProviderContainer> _pump(
       profileProvider.overrideWith((ref) => Stream.value(p)),
       todayProvider.overrideWith(() => _FixedToday(today)),
       foodQueriesProvider.overrideWithValue(queries),
+      burnedKcalProvider.overrideWith((ref, date) => burnedByDate[date] ?? 0.0),
     ],
   );
   addTearDown(container.dispose);
@@ -217,6 +220,27 @@ void main() {
     expect(find.text('1.650'), findsOneWidget);
     expect(find.text('750'), findsOneWidget);
     expect(find.text('2.400'), findsOneWidget);
+  });
+
+  testWidgets('yakılan kalori cümlede gösterilir ama KALAN değerine eklenmez', (t) async {
+    final foods = [
+      _entry(
+        id: '1',
+        date: _todayDate,
+        meal: Meal.lunch,
+        name: 'Tavuk pilav',
+        kcal: 1650,
+        protein: 130,
+        carb: 170,
+        fat: 52,
+        loggedAt: DateTime.utc(2026, 11, 28, 13, 0),
+      ),
+    ];
+
+    await _pump(t, foodsByDate: {_todayDate: foods}, burnedByDate: {_todayDate: 420});
+
+    expect(find.text('Bugün 1.650 kcal aldın, 420 kcal yaktın, hedefe 750 kaldı.'), findsOneWidget);
+    expect(find.text('750'), findsOneWidget);
   });
 
   testWidgets('aşım durumunda KALAN yerine AŞIM ve 120 gösterilir', (t) async {

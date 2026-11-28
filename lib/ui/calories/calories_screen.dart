@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/food_providers.dart';
 import '../../app/profile_controller.dart';
 import '../../app/today_provider.dart';
-import '../../domain/calories.dart';
+import '../../app/workout_providers.dart';
 import '../../domain/nutrition.dart';
 import '../../domain/week.dart';
 import '../components/dot_grid.dart';
@@ -18,23 +18,6 @@ import 'date_strip.dart';
 import 'food_amount_screen.dart';
 import 'manual_food_screen.dart';
 import 'meal_flow.dart';
-
-int? _effectiveCalorieTarget(Profile? profile, int currentYear) {
-  if (profile == null) return null;
-  if (profile.calorieTargetIsManual) return profile.calorieTarget;
-  return calorieTargetForProfile(
-        ProfileForTarget(
-          sex: profile.sex,
-          birthYear: profile.birthYear,
-          heightCm: profile.heightCm,
-          weightKg: profile.weightKg,
-          activityLevel: profile.activityLevel,
-          goal: profile.goal,
-        ),
-        currentYear,
-      )?.target ??
-      profile.calorieTarget;
-}
 
 /// Kalori sekmesi ana ekranı: tarih şeridi, konuşan cümle, üç sütun özet,
 /// makro satırı ve akış grafiği / öğün blokları.
@@ -165,7 +148,7 @@ class CaloriesScreen extends ConsumerWidget {
     final weekStartsOn = profile?.weekStartsOn ?? WeekStartsOn.monday;
     final timeZone = profile?.timezone ?? defaultTimeZone;
     final year = int.parse(today.date.substring(0, 4));
-    final target = _effectiveCalorieTarget(profile, year);
+    final target = effectiveCalorieTarget(profile, year);
     final macroTargets = ref.watch(macroTargetsProvider);
     final foodsAsync = ref.watch(dayFoodsProvider(selectedDate));
 
@@ -175,8 +158,7 @@ class CaloriesScreen extends ConsumerWidget {
         NutritionEntry(meal: f.meal, kcal: f.kcal, protein: f.protein, carb: f.carb, fat: f.fat),
     ];
     final summary = dailyNutritionSummary(entries, target);
-    // Antrenmanda yakılan günlük kcal sağlayıcısı henüz yok; spec §1.2 gereği 0 geçilir.
-    const burnedKcal = 0.0;
+    final burnedKcal = ref.watch(burnedKcalProvider(selectedDate)).value ?? 0.0;
 
     return Scaffold(
       backgroundColor: Colors.transparent,

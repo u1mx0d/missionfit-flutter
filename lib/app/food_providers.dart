@@ -87,7 +87,9 @@ final foodSearchProvider = FutureProvider.autoDispose.family<List<FoodItem>, Str
   return ref.watch(foodQueriesProvider).search(userId, query);
 });
 
-int? _effectiveCalorieTarget(Profile profile, int currentYear) {
+/// Profilin etkin günlük kalori hedefi (elle girilmişse onu, değilse otomatik hedefi döner).
+int? effectiveCalorieTarget(Profile? profile, int currentYear) {
+  if (profile == null) return null;
   if (profile.calorieTargetIsManual) return profile.calorieTarget;
   return calorieTargetForProfile(
         ProfileForTarget(
@@ -111,7 +113,7 @@ final macroTargetsProvider = Provider<MacroTargets>((ref) {
   final year = int.parse(ref.watch(todayProvider.select((t) => t.date)).substring(0, 4));
   final auto = autoMacroTargets(
     weightKg: profile.weightKg,
-    calorieTarget: _effectiveCalorieTarget(profile, year),
+    calorieTarget: effectiveCalorieTarget(profile, year),
     losing: profile.goal == Goal.lose,
   );
   return effectiveMacroTargets(

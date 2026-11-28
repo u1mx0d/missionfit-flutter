@@ -223,6 +223,25 @@ class WorkoutQueries {
     );
   }
 
+  /// Tamamlanan oturumlardan [localDate] günü yakılan tahmini toplam kalori (null 0 sayılır).
+  Future<double> burnedKcalOn(String userId, String localDate) async {
+    final s = _db.workoutSessions;
+    final rows =
+        await (_db.select(s)..where(
+              (r) =>
+                  r.userId.equals(userId) &
+                  r.localDate.equals(localDate) &
+                  r.status.equals('completed'),
+            ))
+            .get();
+    var sum = 0.0;
+    for (final r in rows) {
+      final kcal = r.estimatedKcal;
+      if (kcal != null && kcal > 0) sum += kcal;
+    }
+    return sum;
+  }
+
   Future<({List<MuscleInfo> muscles, List<ExerciseMuscle> exerciseMuscles})>
   _muscleCatalog() async {
     final groups = await _db.select(_db.muscleGroups).get();

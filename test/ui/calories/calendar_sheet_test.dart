@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:missionfit/app/food_providers.dart';
 import 'package:missionfit/app/profile_controller.dart';
 import 'package:missionfit/app/today_provider.dart';
+import 'package:missionfit/app/workout_providers.dart';
 import 'package:missionfit/domain/calories.dart';
 import 'package:missionfit/domain/dates.dart';
 import 'package:missionfit/domain/week.dart';
@@ -82,6 +83,7 @@ Future<ProviderContainer> _pumpAndOpenCalendar(
       profileProvider.overrideWith((ref) => Stream.value(p)),
       todayProvider.overrideWith(() => _FixedToday(today)),
       foodQueriesProvider.overrideWithValue(queries),
+      burnedKcalProvider.overrideWith((ref, _) => 0.0),
     ],
   );
   addTearDown(container.dispose);

@@ -649,4 +649,44 @@ void main() {
       },
     );
   });
+
+  group('burnedKcalOn', () {
+    Future<void> insertSession(
+      String id,
+      String date,
+      String status, {
+      String user = uid,
+      int? kcal,
+    }) async {
+      await db
+          .into(db.workoutSessions)
+          .insert(
+            WorkoutSessionsCompanion.insert(
+              id: id,
+              userId: user,
+              startedAt: '${date}T10:00:00Z',
+              endedAt: Value(status == 'active' ? null : '${date}T11:00:00Z'),
+              localDate: date,
+              weekKey: '2026-11-16',
+              estimatedKcal: Value(kcal),
+              status: Value(status),
+              createdAt: ts,
+              updatedAt: ts,
+            ),
+          );
+    }
+
+    test('yalnız completed oturumların estimatedKcal toplamını döner, null 0 sayılır', () async {
+      await insertSession('c1', '2026-11-18', 'completed', kcal: 240);
+      await insertSession('c2', '2026-11-18', 'completed', kcal: 180);
+      await insertSession('c3', '2026-11-18', 'completed', kcal: null);
+      await insertSession('act', '2026-11-18', 'active', kcal: 300);
+      await insertSession('ab', '2026-11-18', 'abandoned', kcal: 250);
+      await insertSession('otherDay', '2026-11-17', 'completed', kcal: 400);
+      await insertSession('otherUser', '2026-11-18', 'completed', user: 'u2', kcal: 500);
+
+      expect(await q.burnedKcalOn(uid, '2026-11-18'), 420.0);
+      expect(await q.burnedKcalOn(uid, '2026-11-19'), 0.0);
+    });
+  });
 }
