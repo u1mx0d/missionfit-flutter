@@ -14,6 +14,7 @@ import '../../app/today_provider.dart' show clockProvider;
 import '../../app/workout_providers.dart';
 import '../../domain/active_workout.dart';
 import '../../domain/feedback.dart' show regionLabels;
+import '../../domain/progression.dart';
 import '../../domain/turkish_text.dart';
 import '../../domain/units.dart';
 import '../../domain/value_input.dart';
@@ -99,16 +100,22 @@ class _FocusScreenState extends ConsumerState<FocusScreen> with WidgetsBindingOb
 
   WeightUnit get _unit => ref.read(profileProvider).value?.units ?? WeightUnit.kg;
 
-  /// Taslak > ön doldurma (bu antrenmandaki son set, yoksa geçen seferin seti). Ağırlık
+  Suggestion _suggestionFor(ActiveWorkout w, PlannedExercise p, ExerciseHistory history) =>
+      suggestSet(
+        plan: p,
+        workout: w,
+        history: history,
+        now: ref.read(clockProvider)(),
+        unit: _unit,
+      );
+
+  /// Taslak > öneri (geçmişe göre `suggestSet`, yoksa bu antrenmandaki son set). Ağırlık
   /// kullanıcının biriminde; kayıtlı kg bir kez çevrilip adım ızgarasına oturtulur.
   FocusDraft _valuesFor(ActiveWorkout w, PlannedExercise p) {
     final draft = ref.read(focusDraftsProvider)[p.exerciseId];
     if (draft != null) return draft;
-    final v = prefill(
-      p.exerciseId,
-      w,
-      ref.read(lastSessionSetsProvider(p.exerciseId)).value ?? const [],
-    );
+    final history = ref.read(exerciseHistoryProvider(p.exerciseId)).value ?? ExerciseHistory.empty;
+    final v = _suggestionFor(w, p, history).values;
     return FocusDraft(
       weight: v.weightKg == null ? null : shownWeight(v.weightKg!, p.equipment, _unit),
       reps: v.reps,
@@ -401,9 +408,11 @@ class _FocusScreenState extends ConsumerState<FocusScreen> with WidgetsBindingOb
     final t = mf(context);
     final mono = t.family == ThemeFamily.mono;
     final id = p.exerciseId;
-    final last = ref.watch(lastSessionSetsProvider(id)).value ?? const <LoggedSet>[];
+    final history = ref.watch(exerciseHistoryProvider(id)).value ?? ExerciseHistory.empty;
+    final last = history.last;
     final unit = ref.watch(profileProvider.select((x) => x.value?.units)) ?? WeightUnit.kg;
     final v = _valuesFor(w, p);
+    final suggestion = _suggestionFor(w, p, history);
     final done = w.sets.where((s) => s.exerciseId == id).toList()
       ..sort((a, b) => a.setIndex.compareTo(b.setIndex));
     final weight = tracksWeight(p.tracking, p.equipment);
@@ -415,13 +424,29 @@ class _FocusScreenState extends ConsumerState<FocusScreen> with WidgetsBindingOb
     final setCaption = 'Set $setNo/${p.targetSets}';
     final name = info?.nameTr ?? '…';
 
-    String fmt(LoggedSet s) {
-      if (duration) return formatSeconds(s.durationSeconds ?? 0);
-      if (weight && s.weightKg != null) {
-        return '${formatAmount(shownWeight(s.weightKg!, p.equipment, unit))} × ${s.reps ?? '–'}';
+    String fmtValues(SetValues sv) {
+      if (duration) return formatSeconds(sv.durationSeconds ?? 0);
+      if (weight && sv.weightKg != null) {
+        return '${formatAmount(shownWeight(sv.weightKg!, p.equipment, unit))} × ${sv.reps ?? '–'}';
       }
-      return '${s.reps ?? '–'}';
+      return '${sv.reps ?? '–'}';
     }
+
+    String fmt(LoggedSet s) => fmtValues(
+      SetValues(weightKg: s.weightKg, reps: s.reps, durationSeconds: s.durationSeconds),
+    );
+
+    final noteText = switch (suggestion.kind) {
+      SuggestionKind.increase when suggestion.lastValues != null =>
+        'Geçen sefer ${fmtValues(suggestion.lastValues!)} · '
+            'bugün ${fmtValues(suggestion.values)} dene',
+      SuggestionKind.caution => 'Bir süredir yapmadın · geçen seferki gibi',
+      SuggestionKind.same || SuggestionKind.increase => 'Geçen sefer: ${last.map(fmt).join(' · ')}',
+      SuggestionKind.none =>
+        last.isEmpty
+            ? 'İlk kez: değerleri –/+ ile gir.'
+            : 'Geçen sefer: ${last.map(fmt).join(' · ')}',
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -514,10 +539,10 @@ class _FocusScreenState extends ConsumerState<FocusScreen> with WidgetsBindingOb
           ),
         const SizedBox(height: 8),
         LastTimeNote(
-          text: last.isEmpty
-              ? 'İlk kez: değerleri –/+ ile gir.'
-              : 'Geçen sefer: ${last.map(fmt).join(' · ')}',
-          trend: last.isNotEmpty,
+          text: noteText,
+          trend:
+              suggestion.kind == SuggestionKind.increase ||
+              (suggestion.kind == SuggestionKind.same && last.isNotEmpty),
         ),
       ],
     );

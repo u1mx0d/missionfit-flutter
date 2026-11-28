@@ -269,6 +269,44 @@ void main() {
       expect(res.kind, SuggestionKind.increase);
     });
 
+    test('2. set, bugün 1. set önerinin üstünde (ağır gitti) → bugünkü 1. set, same', () {
+      final p = ex('bench', tracking: 'weight_reps', equipment: 'barbell');
+      final history = ExerciseHistory(
+        last: [set('bench', 1, w: 60, reps: 8), set('bench', 2, w: 60, reps: 8)],
+        previous: [set('bench', 1, w: 60, reps: 8), set('bench', 2, w: 60, reps: 8)],
+        lastAt: now.subtract(const Duration(days: 3)),
+      );
+      final w = workout(p, [set('bench', 1, w: 102.5, reps: 8)]);
+      final res = suggestSet(plan: p, workout: w, history: history, now: now, unit: WeightUnit.kg);
+      expect(res.values, const SetValues(weightKg: 102.5, reps: 8));
+      expect(res.kind, SuggestionKind.same);
+    });
+
+    test('lb: öneri 0,1 kg yuvarlanıp kaydedildiyse sapma sayılmaz → artış sürer', () {
+      final p = ex('bench', tracking: 'weight_reps', equipment: 'barbell');
+      final history = ExerciseHistory(
+        last: [set('bench', 1, w: 61.235, reps: 8), set('bench', 2, w: 61.235, reps: 8)],
+        previous: [set('bench', 1, w: 61.235, reps: 8), set('bench', 2, w: 61.235, reps: 8)],
+        lastAt: now.subtract(const Duration(days: 3)),
+      );
+      // 140 lb = 63,50 kg; 0,1'e yuvarlanmış kayıt 63,5.
+      final w = workout(p, [set('bench', 1, w: 63.5, reps: 8)]);
+      final res = suggestSet(plan: p, workout: w, history: history, now: now, unit: WeightUnit.lb);
+      expect(res.kind, SuggestionKind.increase);
+      expect(shownWeight(res.values.weightKg!, 'barbell', WeightUnit.lb), 140);
+    });
+
+    test('50 set dolmuşsa hata fırlatmaz', () {
+      final p = ex('dips');
+      final history = ExerciseHistory(
+        last: [set('dips', 1, reps: 8)],
+        lastAt: now.subtract(const Duration(days: 3)),
+      );
+      final w = workout(p, [for (var i = 1; i <= maxSetIndex; i++) set('dips', i, reps: 8)]);
+      final res = suggestSet(plan: p, workout: w, history: history, now: now, unit: WeightUnit.kg);
+      expect(res.values, const SetValues(reps: 8));
+    });
+
     test('geçen seansta 2 set, bugün 3. set → prefill değeri, same', () {
       final p = ex('dips');
       final history = ExerciseHistory(

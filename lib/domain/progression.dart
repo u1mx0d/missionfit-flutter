@@ -97,20 +97,21 @@ Suggestion _progress(
   return Suggestion(values: lastValues, kind: SuggestionKind.same, lastValues: lastValues);
 }
 
-bool _isBelow(
+bool _differs(
   LoggedSet actual,
   SetValues target, {
   required String tracking,
   required bool weighted,
 }) {
   if (weighted) {
-    return (actual.weightKg ?? 0) < (target.weightKg ?? 0) ||
-        (actual.reps ?? 0) < (target.reps ?? 0);
+    // Ağırlık 0,1 kg'ye yuvarlanıp kaydedilir (lb dönüşümü); bu kadarlık fark sapma değildir.
+    return ((actual.weightKg ?? 0) - (target.weightKg ?? 0)).abs() > 0.06 ||
+        (actual.reps ?? 0) != (target.reps ?? 0);
   }
   if (tracking == 'duration') {
-    return (actual.durationSeconds ?? 0) < (target.durationSeconds ?? 0);
+    return (actual.durationSeconds ?? 0) != (target.durationSeconds ?? 0);
   }
-  return (actual.reps ?? 0) < (target.reps ?? 0);
+  return (actual.reps ?? 0) != (target.reps ?? 0);
 }
 
 Suggestion suggestSet({
@@ -128,6 +129,16 @@ Suggestion suggestSet({
     );
   }
 
+  // Hareket set sınırına ulaştıysa sıradaki set yoktur; ekran çökmesin.
+  final atLimit = workout.sets.any(
+    (s) => s.exerciseId == plan.exerciseId && s.setIndex >= maxSetIndex,
+  );
+  if (atLimit) {
+    return Suggestion(
+      values: prefill(plan.exerciseId, workout, history.last),
+      kind: SuggestionKind.same,
+    );
+  }
   final i = workout.nextSetIndex(plan.exerciseId);
   final lastAt = history.lastAt;
   if (lastAt != null && now.toUtc().difference(lastAt.toUtc()) > cautionGap) {
@@ -160,7 +171,9 @@ Suggestion suggestSet({
         weighted: weighted,
         unit: unit,
       ).values;
-      if (_isBelow(todayPrev, prevTarget, tracking: plan.tracking, weighted: weighted)) {
+      // Bugünkü önceki set önerisinden saptıysa (altında ya da üstünde), kullanıcı bugün
+      // ona göre gidiyor: aynı değerleri öner.
+      if (_differs(todayPrev, prevTarget, tracking: plan.tracking, weighted: weighted)) {
         return Suggestion(
           values: _valuesOf(todayPrev, weighted: weighted),
           kind: SuggestionKind.same,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,7 @@ import 'package:missionfit/app/today_provider.dart';
 import 'package:missionfit/app/workout_providers.dart';
 import 'package:missionfit/domain/active_workout.dart';
 import 'package:missionfit/domain/muscle_coverage.dart';
+import 'package:missionfit/domain/progression.dart';
 import 'package:missionfit/domain/units.dart';
 import 'package:missionfit/ui/theme/accents.dart';
 import 'package:missionfit/ui/theme/app_theme.dart';
@@ -161,8 +164,10 @@ class _FakeRepo extends Fake implements WorkoutRepository {
 }
 
 class _FakeQueries extends Fake implements WorkoutQueries {
-  _FakeQueries(this.benchLast);
+  _FakeQueries(this.benchLast, [this.histories = const {}, this.historyLoader]);
   final List<LoggedSet> benchLast;
+  final Map<String, ExerciseHistory> histories;
+  final Future<ExerciseHistory> Function(String exerciseId)? historyLoader;
 
   @override
   Future<Map<String, ExerciseOption>> exercisesByIds(Iterable<String> ids) async => {
@@ -176,6 +181,20 @@ class _FakeQueries extends Fake implements WorkoutQueries {
     String exerciseId, {
     String? excludingSessionId,
   }) async => exerciseId == 'bench' ? benchLast : const [];
+
+  @override
+  Future<ExerciseHistory> exerciseHistory(
+    String userId,
+    String exerciseId, {
+    String? excludingSessionId,
+  }) async {
+    if (historyLoader != null) return historyLoader!(exerciseId);
+    if (histories.containsKey(exerciseId)) return histories[exerciseId]!;
+    if (exerciseId == 'bench' && benchLast.isNotEmpty) {
+      return ExerciseHistory(last: benchLast, lastAt: _t0.subtract(const Duration(days: 3)));
+    }
+    return ExerciseHistory.empty;
+  }
 
   @override
   Future<List<ExerciseOption>> searchExercises(String query) async => [
@@ -193,7 +212,16 @@ class _FakeAwake implements ScreenAwake {
 }
 
 class _Ctx {
-  _Ctx(this.repo, this.awake, this.completed, this.haptics, this.router, this.clock);
+  _Ctx(
+    this.container,
+    this.repo,
+    this.awake,
+    this.completed,
+    this.haptics,
+    this.router,
+    this.clock,
+  );
+  final ProviderContainer container;
   final _FakeRepo repo;
   final _FakeAwake awake;
   final List<String> completed;
@@ -211,6 +239,8 @@ Future<_Ctx> _pump(
   Size size = const Size(400, 900),
   WeightUnit units = WeightUnit.kg,
   List<LoggedSet>? benchLast,
+  Map<String, ExerciseHistory> histories = const {},
+  Future<ExerciseHistory> Function(String exerciseId)? historyLoader,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -258,7 +288,9 @@ Future<_Ctx> _pump(
         (ref) => Stream.value(Profile(userId: 'u1', createdAt: 'x', updatedAt: 'x', units: units)),
       ),
       workoutRepositoryProvider.overrideWithValue(repo),
-      workoutQueriesProvider.overrideWithValue(_FakeQueries(benchLast ?? _benchLast)),
+      workoutQueriesProvider.overrideWithValue(
+        _FakeQueries(benchLast ?? _benchLast, histories, historyLoader),
+      ),
       screenAwakeProvider.overrideWithValue(awake),
       onSetCompletedProvider.overrideWithValue(completed.add),
       clockProvider.overrideWithValue(() => clock.first),
@@ -281,7 +313,7 @@ Future<_Ctx> _pump(
     ),
   );
   await tester.pumpAndSettle();
-  return _Ctx(repo, awake, completed, haptics, router, clock);
+  return _Ctx(c, repo, awake, completed, haptics, router, clock);
 }
 
 String _value(WidgetTester t, String field) =>
@@ -295,13 +327,13 @@ bool _enabled(WidgetTester t) => t.widget<FilledButton>(_complete).onPressed != 
 
 void main() {
   group('Açılış', () {
-    testWidgets('ilk hareket, değerler geçen seferden', (t) async {
+    testWidgets('ilk hareket, değerler öneriden', (t) async {
       await _pump(t);
       expect(find.text('BENCH PRESS'), findsOneWidget);
       expect(find.textContaining('HAREKET 1/3'), findsOneWidget);
-      expect(_value(t, 'weight'), '60');
+      expect(_value(t, 'weight'), '62,5');
       expect(_value(t, 'reps'), '8');
-      expect(find.text('Geçen sefer: 60 × 8 · 60 × 8 · 60 × 7'), findsOneWidget);
+      expect(find.text('Geçen sefer 60 × 8 · bugün 62,5 × 8 dene'), findsOneWidget);
       expect(_enabled(t), isTrue);
     });
 
@@ -330,7 +362,7 @@ void main() {
       await _pump(t);
       await t.tap(_btn('ağırlığı artır'));
       await t.pump();
-      expect(_value(t, 'weight'), '62,5');
+      expect(_value(t, 'weight'), '65');
 
       final g = await t.startGesture(t.getCenter(_btn('ağırlığı artır')));
       for (var i = 0; i < 10; i++) {
@@ -371,8 +403,8 @@ void main() {
       final ctx = await _pump(t);
       await openEntry(t, 'weight');
       final c = field(t).controller!;
-      expect(c.text, '60');
-      expect(c.selection, const TextSelection(baseOffset: 0, extentOffset: 2));
+      expect(c.text, '62,5');
+      expect(c.selection, const TextSelection(baseOffset: 0, extentOffset: 4));
       expect(field(t).keyboardType, const TextInputType.numberWithOptions(decimal: true));
       expect(find.text('Ağırlık (kg)'), findsOneWidget);
       await t.enterText(find.byKey(const Key('value-entry-field')), '102,5');
@@ -430,7 +462,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('En fazla 1000 kg.'), findsOneWidget);
       expect(find.byKey(const Key('value-entry-field')), findsOneWidget);
-      expect(_value(t, 'weight'), '60');
+      expect(_value(t, 'weight'), '62,5');
     });
 
     testWidgets('çift Tamam ve klavyeden Bitti sayfayı bir kez kapatır', (t) async {
@@ -457,7 +489,7 @@ void main() {
       await t.tap(find.text('İptal'));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('value-entry-field')), findsNothing);
-      expect(_value(t, 'weight'), '60');
+      expect(_value(t, 'weight'), '62,5');
     });
 
     testWidgets('tekrar yazılır; 501 hata', (t) async {
@@ -493,11 +525,11 @@ void main() {
     testWidgets('değer düğme rolünde, ipucu ve ≥ 48 dp', (t) async {
       final handle = t.ensureSemantics();
       await _pump(t);
-      final node = find.semantics.byLabel('60 kg');
+      final node = find.semantics.byLabel('62,5 kg');
       expect(
-        t.getSemantics(find.bySemanticsLabel('60 kg')),
+        t.getSemantics(find.bySemanticsLabel('62,5 kg')),
         matchesSemantics(
-          label: '60 kg',
+          label: '62,5 kg',
           hint: 'Değer girmek için dokun',
           isButton: true,
           hasTapAction: true,
@@ -539,7 +571,7 @@ void main() {
       await t.pump();
       await t.tap(_complete);
       await t.pumpAndSettle();
-      expect(ctx.repo.active!.sets.single.weightKg, 62.5);
+      expect(ctx.repo.active!.sets.single.weightKg, 65);
       expect(ctx.repo.active!.sets.single.reps, 8);
       expect(ctx.haptics, ['HapticFeedbackType.lightImpact']);
       expect(ctx.completed, ['bench']);
@@ -594,7 +626,7 @@ void main() {
       await t.tap(_btn('ağırlığı artır'));
       await t.tap(_btn('ağırlığı artır'));
       await t.pump();
-      expect(_value(t, 'weight'), '65');
+      expect(_value(t, 'weight'), '67,5');
 
       await t.ensureVisible(find.byKey(const Key('rail-dips')));
       await t.pumpAndSettle();
@@ -607,7 +639,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('rail-bench')));
       await t.pumpAndSettle();
-      expect(_value(t, 'weight'), '65');
+      expect(_value(t, 'weight'), '67,5');
     });
 
     testWidgets('+ Ekle aramadan hareket ekler; sonda ve seçili', (t) async {
@@ -807,28 +839,26 @@ void main() {
       expect(seen, ['10', '20', '30', '40']);
     });
 
-    testWidgets('135 lb ön dolum (61,2 kg) 135 gösterir; + 140; tamamlanınca kg yazılır', (
-      t,
-    ) async {
+    testWidgets('135 lb ön dolum (61,2 kg) 140 önerir; + 145; tamamlanınca kg yazılır', (t) async {
       final ctx = await _pump(
         t,
         units: WeightUnit.lb,
         benchLast: [_set('bench', 1, kg: 61.2), _set('bench', 2, kg: 61.2)],
       );
-      expect(_value(t, 'weight'), '135');
+      expect(_value(t, 'weight'), '140');
       expect(find.text('LB'), findsOneWidget);
-      expect(find.text('Geçen sefer: 135 × 8 · 135 × 8'), findsOneWidget);
+      expect(find.text('Geçen sefer 135 × 8 · bugün 140 × 8 dene'), findsOneWidget);
       await t.tap(_complete);
       await t.pumpAndSettle();
-      expect(ctx.repo.active!.sets.single.weightKg, 61.2);
+      expect(ctx.repo.active!.sets.single.weightKg, 63.5);
       await t.tap(_btn('ağırlığı artır'));
       await t.pump();
-      expect(_value(t, 'weight'), '140');
+      expect(_value(t, 'weight'), '145');
       for (var i = 0; i < 4; i++) {
         await t.tap(_btn('ağırlığı artır'));
       }
       await t.pump();
-      expect(_value(t, 'weight'), '160');
+      expect(_value(t, 'weight'), '165');
     });
 
     testWidgets('barbell lb: boştan 5, 10, 15, 20', (t) async {
@@ -891,6 +921,80 @@ void main() {
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
       expect(find.text('İşlem yapılamadı. Tekrar dene.'), findsOneWidget);
+    });
+  });
+
+  group('Öneri ve neden satırı', () {
+    ExerciseHistory dipsHistory({
+      List<int> last = const [8, 8],
+      List<int> previous = const [8, 8],
+      Duration age = const Duration(days: 3),
+    }) => ExerciseHistory(
+      last: [for (var i = 0; i < last.length; i++) _set('dips', i + 1, kg: null, reps: last[i])],
+      previous: [
+        for (var i = 0; i < previous.length; i++) _set('dips', i + 1, kg: null, reps: previous[i]),
+      ],
+      lastAt: _t0.subtract(age),
+    );
+
+    testWidgets('öneri kutuya dolu gelir', (t) async {
+      await _pump(t, plan: const [_dips], histories: {'dips': dipsHistory()});
+      expect(_value(t, 'reps'), '9');
+      expect(find.text('Geçen sefer 8 · bugün 9 dene'), findsOneWidget);
+    });
+
+    testWidgets('temkin satırı', (t) async {
+      await _pump(
+        t,
+        plan: const [_dips],
+        histories: {'dips': dipsHistory(age: const Duration(days: 30))},
+      );
+      expect(_value(t, 'reps'), '8');
+      expect(find.text('Bir süredir yapmadın · geçen seferki gibi'), findsOneWidget);
+    });
+
+    testWidgets('aynı kalınca geçen sefer metni görünür', (t) async {
+      await _pump(
+        t,
+        plan: const [_dips],
+        histories: {
+          'dips': dipsHistory(last: const [8, 7], previous: const [8, 8]),
+        },
+      );
+      expect(_value(t, 'reps'), '8');
+      expect(find.text('Geçen sefer: 8 · 7'), findsOneWidget);
+    });
+
+    testWidgets('ilk kez yapılan harekette ilk kez metni korunur', (t) async {
+      await _pump(t, plan: const [_fly]);
+      expect(find.text('İlk kez: değerleri –/+ ile gir.'), findsOneWidget);
+    });
+
+    testWidgets('taslak öneriyi ezer', (t) async {
+      final ctx = await _pump(t, plan: const [_dips], histories: {'dips': dipsHistory()});
+      expect(_value(t, 'reps'), '9');
+      await t.tap(_btn('tekrarı artır'));
+      await t.pump();
+      expect(_value(t, 'reps'), '10');
+
+      ctx.container.invalidate(exerciseHistoryProvider('dips'));
+      await t.pumpAndSettle();
+      expect(_value(t, 'reps'), '10');
+      expect(find.text('Geçen sefer 8 · bugün 9 dene'), findsOneWidget);
+    });
+
+    testWidgets('sağlayıcı sonradan yüklense de taslak korunur', (t) async {
+      final completer = Completer<ExerciseHistory>();
+      await _pump(t, plan: const [_dips], historyLoader: (_) => completer.future);
+      expect(_value(t, 'reps'), '–');
+      await t.tap(_btn('tekrarı artır'));
+      await t.pump();
+      expect(_value(t, 'reps'), '1');
+
+      completer.complete(dipsHistory());
+      await t.pumpAndSettle();
+      expect(_value(t, 'reps'), '1');
+      expect(find.text('Geçen sefer 8 · bugün 9 dene'), findsOneWidget);
     });
   });
 }

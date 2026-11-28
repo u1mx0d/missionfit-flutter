@@ -13,6 +13,7 @@ import 'package:missionfit/app/today_provider.dart';
 import 'package:missionfit/app/workout_providers.dart';
 import 'package:missionfit/domain/active_workout.dart';
 import 'package:missionfit/domain/muscle_coverage.dart';
+import 'package:missionfit/domain/progression.dart';
 import 'package:missionfit/ui/theme/accents.dart';
 import 'package:missionfit/ui/theme/app_theme.dart';
 import 'package:missionfit/ui/theme/mf_theme.dart';
@@ -115,6 +116,9 @@ class _FakeRepo extends Fake implements WorkoutRepository {
 }
 
 class _FakeQueries extends Fake implements WorkoutQueries {
+  _FakeQueries([this.histories = const {}]);
+  final Map<String, ExerciseHistory> histories;
+
   @override
   Future<Map<String, ExerciseOption>> exercisesByIds(Iterable<String> ids) async => {
     for (final id in ids)
@@ -127,6 +131,13 @@ class _FakeQueries extends Fake implements WorkoutQueries {
     String exerciseId, {
     String? excludingSessionId,
   }) async => const [];
+
+  @override
+  Future<ExerciseHistory> exerciseHistory(
+    String userId,
+    String exerciseId, {
+    String? excludingSessionId,
+  }) async => histories[exerciseId] ?? ExerciseHistory.empty;
 }
 
 class _FakeAwake implements ScreenAwake {
@@ -188,6 +199,7 @@ Future<_Ctx> _pump(
   Size size = const Size(400, 900),
   Brightness brightness = Brightness.dark,
   double textScale = 1,
+  Map<String, ExerciseHistory> histories = const {},
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -236,7 +248,7 @@ Future<_Ctx> _pump(
         (ref) => Stream.value(Profile(userId: 'u1', createdAt: 'x', updatedAt: 'x')),
       ),
       workoutRepositoryProvider.overrideWithValue(repo),
-      workoutQueriesProvider.overrideWithValue(_FakeQueries()),
+      workoutQueriesProvider.overrideWithValue(_FakeQueries(histories)),
       screenAwakeProvider.overrideWithValue(_FakeAwake()),
       clockProvider.overrideWithValue(() => clock[0]),
       notificationServiceProvider.overrideWithValue(notifications),
@@ -325,6 +337,59 @@ void main() {
 
     expect(_text('Sıradaki · Set 1/3'), findsOneWidget);
     expect(_text('Dips'), findsOneWidget);
+  });
+
+  testWidgets('sıradaki kartında suggestSet önerisi gösterilir', (t) async {
+    final ctx = await _pump(
+      t,
+      done: 4,
+      histories: {
+        'dips': ExerciseHistory(
+          last: [
+            LoggedSet(
+              id: 'h1',
+              exerciseId: 'dips',
+              exerciseOrder: 0,
+              setIndex: 1,
+              reps: 8,
+              completedAt: _t0.subtract(const Duration(days: 3)),
+            ),
+            LoggedSet(
+              id: 'h2',
+              exerciseId: 'dips',
+              exerciseOrder: 0,
+              setIndex: 2,
+              reps: 8,
+              completedAt: _t0.subtract(const Duration(days: 3)),
+            ),
+          ],
+          previous: [
+            LoggedSet(
+              id: 'p1',
+              exerciseId: 'dips',
+              exerciseOrder: 0,
+              setIndex: 1,
+              reps: 8,
+              completedAt: _t0.subtract(const Duration(days: 6)),
+            ),
+            LoggedSet(
+              id: 'p2',
+              exerciseId: 'dips',
+              exerciseOrder: 0,
+              setIndex: 2,
+              reps: 8,
+              completedAt: _t0.subtract(const Duration(days: 6)),
+            ),
+          ],
+          lastAt: _t0.subtract(const Duration(days: 3)),
+        ),
+      },
+    );
+    await _startRest(t, ctx);
+
+    expect(_text('Sıradaki · Set 1/3'), findsOneWidget);
+    expect(_text('Dips · 9 tekrar'), findsOneWidget);
+    expect(find.textContaining('9'), findsWidgets);
   });
 
   testWidgets('50 sette nextUp hata vermez', (t) async {

@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/notifications/rest_actions.dart';
 import '../domain/active_workout.dart';
 import '../domain/format.dart';
+import '../domain/progression.dart';
 import '../domain/units.dart';
 import '../domain/weight_step.dart';
 import 'active_workout_controller.dart';
@@ -85,14 +86,21 @@ final restNextProvider = FutureProvider<RestNext?>((ref) async {
   if (up == null) return null;
   final plan = w.plan.firstWhere((p) => p.exerciseId == up!.exerciseId);
   final info = await ref.watch(exerciseInfoProvider(plan.exerciseId).future);
-  final last = await ref.watch(lastSessionSetsProvider(plan.exerciseId).future);
+  final history = await ref.watch(exerciseHistoryProvider(plan.exerciseId).future);
   final unit = ref.watch(profileProvider.select((p) => p.value?.units)) ?? WeightUnit.kg;
+  final suggestion = suggestSet(
+    plan: plan,
+    workout: w,
+    history: history,
+    now: ref.read(clockProvider)(),
+    unit: unit,
+  );
   return RestNext(
     exerciseId: plan.exerciseId,
     name: info?.nameTr ?? '…',
     setNumber: w.doneSets(plan.exerciseId) + 1,
     targetSets: math.max(plan.targetSets, w.doneSets(plan.exerciseId) + 1),
-    values: _describe(prefill(plan.exerciseId, w, last), plan, unit),
+    values: _describe(suggestion.values, plan, unit),
   );
 });
 

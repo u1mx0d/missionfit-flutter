@@ -76,7 +76,7 @@ Kurallar (spec "Öneri kuralı"):
   1. `history.last` boşsa: `prefill(...)` değerleri, `kind: none`.
   2. `lastAt` `now`'dan `cautionGap`'ten eskiyse: geçen seansın `i`. seti (yoksa son seti), `kind: caution`.
   3. Taban: geçen seansın `setIndex == i` olan seti. Yoksa `prefill(...)` değerleri, `kind: same`.
-  4. Bugün bu harekette `i-1` seti varsa ve o set, aynı kuralla `i-1` için hesaplanacak önerinin **altındaysa** (herhangi bir alanı küçükse), bugünkü `i-1` setinin değerleri, `kind: same`.
+  4. Bugün bu harekette `i-1` seti varsa ve o set, `i-1` için taban + artış kuralıyla hesaplanan öneriden **saptıysa** (altında ya da üstünde; ağırlıkta 0,06 kg tolerans), bugünkü `i-1` setinin değerleri, `kind: same`. (2026-11-28: yalnızca "altında" idi; kullanıcı 1. seti ağır yaptığında 2. sette geçen seferin hafif ağırlığı öneriliyordu.) Hareket 50 set sınırındaysa `prefill`, hata yok.
   5. `metTarget` doğruysa artış: ağırlıklıda ağırlık `stepWeight(kg, 1, equipment, unit)`, tekrar aynı. `reps` (ve ağırlıksız `weight_reps`) için tekrar +1. `duration` için süre +5 sn. `kind: increase`.
   6. Doğru değilse: ağırlıklıda aynı ağırlık + 1 tekrar (`kind: increase`). Ağırlıksızda aynı değerler (`kind: same`).
   - `lastValues` her zaman 3-6'daki taban set (varsa).
