@@ -96,3 +96,10 @@ Modüller aynı kalıyor:
 - **Hazır programlar yeniden tasarlandı** (`b920900`, plan `docs/superpowers/plans/2026-11-25-hazir-programlar.md`): seviyeye göre gruplu liste, dokununca ayrıntı penceresi + Başlat. Antigravity yazdı, 1 satır düzeltme. APK telefona kuruldu; kullanıcının denemesi bekleniyor.
 - **Push edilmedi:** `3e7b806` (2b planı) ve `b920900`. `git push` auto mode denetimine takıldı; kullanıcı `! git push` ile ya da izin vererek gönderecek.
 - **Sıradaki:** Aşama 2b planı `docs/superpowers/plans/2026-11-25-asama-2b-akilli-antrenman.md` (9 görev) kullanıcı onayını bekliyor. Onaydan sonra Görev 1-3 (saf kurallar) Antigravity'ye verilir. Tek açık soru: motivasyon satırı `Dips: bu hafta …` biçimi (spec'teki `Dips'te` yerine) uygun mu.
+
+## 2026-11-28: Aşama 2b kodu bitti (KALDIĞIN YER)
+- Görev 1-7 Antigravity ile yazıldı, Claude inceledi; hepsi push'landı (son `3738061`, 894 test).
+- Plan değişikliği (Görev 5 incelemesi): bugünkü önceki set öneriden **iki yönde** saparsa (ör. 1. set daha ağır) sonraki set onu takip eder; 50 set sınırında çökme giderildi.
+- Motivasyon satırı biçimi: `Dips: bu hafta 27 tekrar, geçen hafta 24.` (kullanıcı onayladı).
+- **Görev 8 (özette rekorlar) ertelendi:** özet ekranı donması (ANR) hâlâ açık; nedeni bulununca yapılır.
+- **Sıradaki: Görev 9, telefonda deneme.** APK derlendi (`build/app/outputs/flutter-apk/app-debug.apk`), telefon bağlı değildi; bağlanınca `adb install -r` ile kurulacak. Denenecek: bir hareketi 2. kez yapınca kutuda öneri + "Geçen sefer … · bugün … dene", rekor rozeti + çift titreşim, dinlenmede motivasyon satırı.
