@@ -399,6 +399,28 @@ class _MealBlock extends StatelessWidget {
             ),
           ],
         ),
+        // Öğünün makroları, sade: "P 62 · K 0 · Y 7 g".
+        Builder(
+          builder: (context) {
+            double sum(double Function(LoggedFood) f) =>
+                group.entries.fold(0.0, (a, e) => a + f(e));
+            final p = formatInt(sum((e) => e.protein));
+            final c = formatInt(sum((e) => e.carb));
+            final f = formatInt(sum((e) => e.fat));
+            return Semantics(
+              label: '$mealName: protein $p, karbonhidrat $c, yağ $f gram',
+              excludeSemantics: true,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text(
+                  'P $p · K $c · Y $f g',
+                  key: Key('meal-macros-${group.meal.name}'),
+                  style: TextStyle(color: t.textMuted, fontSize: 12, letterSpacing: 0.3),
+                ),
+              ),
+            );
+          },
+        ),
         for (final entry in group.entries)
           _EntryRow(entry: entry, onTap: () => onEditEntry?.call(entry)),
       ],

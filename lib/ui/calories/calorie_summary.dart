@@ -259,36 +259,44 @@ class _MacroColumns extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = mf(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: _MacroCell(
-            label: 'PROTEİN',
-            grams: totals.protein,
-            target: targets.protein,
-            color: t.macroProtein,
-          ),
+    // Kalori sütunlarıyla aynı düzen: ortalı, ince dikey ayraçlar, altta ayırıcı çizgi.
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: t.border)),
+      ),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            Expanded(
+              child: _MacroCell(
+                label: 'PROTEİN',
+                grams: totals.protein,
+                target: targets.protein,
+                color: t.macroProtein,
+              ),
+            ),
+            Container(width: 1, color: t.border),
+            Expanded(
+              child: _MacroCell(
+                label: 'KARB',
+                grams: totals.carb,
+                target: targets.carb,
+                color: t.macroCarb,
+              ),
+            ),
+            Container(width: 1, color: t.border),
+            Expanded(
+              child: _MacroCell(
+                label: 'YAĞ',
+                grams: totals.fat,
+                target: targets.fat,
+                color: t.macroFat,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: _MacroCell(
-            label: 'KARB',
-            grams: totals.carb,
-            target: targets.carb,
-            color: t.macroCarb,
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: _MacroCell(
-            label: 'YAĞ',
-            grams: totals.fat,
-            target: targets.fat,
-            color: t.macroFat,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -316,68 +324,69 @@ class _MacroCell extends StatelessWidget {
     return Semantics(
       label: tg == null ? '$label $g gram' : '$label $g / ${formatInt(tg)} gram',
       excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: t.textMuted,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 1.6,
-            ),
-          ),
-          const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: g,
-                    style: TextStyle(
-                      color: t.text,
-                      fontFamily: mono ? t.numberFont : t.displayFont,
-                      fontSize: 22,
-                      height: 1.05,
-                      fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
-                    ),
-                  ),
-                  TextSpan(
-                    text: tg == null ? ' g' : ' / ${formatInt(tg)} g',
-                    style: TextStyle(color: t.textMuted, fontSize: 12),
-                  ),
-                ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Column(
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: t.textMuted,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 1.6,
               ),
             ),
-          ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(2),
-            child: SizedBox(
-              height: 4,
-              child: Stack(
-                children: [
-                  Positioned.fill(child: ColoredBox(color: t.border)),
-                  // Yükseklik açıkça 1: Stack gevşek kısıt verir, yoksa dolgu 0 yükseklikte kalır.
-                  Positioned.fill(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FractionallySizedBox(
-                        key: Key('macro-fill-$label'),
-                        widthFactor: ratio,
-                        heightFactor: 1,
-                        child: ColoredBox(color: color),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: g,
+                      style: TextStyle(
+                        color: t.text,
+                        fontFamily: mono ? t.numberFont : t.displayFont,
+                        fontSize: 22,
+                        height: 1.05,
+                        fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
                       ),
                     ),
-                  ),
-                ],
+                    TextSpan(
+                      text: tg == null ? ' g' : ' / ${formatInt(tg)} g',
+                      style: TextStyle(color: t.textMuted, fontSize: 12),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: SizedBox(
+                height: 4,
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: ColoredBox(color: t.border)),
+                    // Yükseklik açıkça 1: Stack gevşek kısıt verir, yoksa dolgu 0 yükseklikte kalır.
+                    Positioned.fill(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          key: Key('macro-fill-$label'),
+                          widthFactor: ratio,
+                          heightFactor: 1,
+                          child: ColoredBox(color: color),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
