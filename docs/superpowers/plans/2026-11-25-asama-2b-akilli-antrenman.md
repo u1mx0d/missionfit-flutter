@@ -204,7 +204,7 @@ Kurallar (spec "Öneri kuralı"):
 - Bölge Türkçe adları: `regionLabels` (`lib/domain/feedback.dart`, küçük harfli: `omuz`, `göğüs`…) kullanılır, yeni harita tanımlanmaz.
 
 Satır metinleri (birebir):
-1. Hareket: `"<Ad>'te bu hafta <X> <birim>, geçen hafta <Y>."` Birim: reps → `tekrar`; duration → X/Y `formatSeconds`, birim kelimesi yok; hacim → `kg`/`lb` (`formatInt` ile yuvarlanmış). Ek `'te` yerine sabit yazım kullan: `"<Ad>: bu hafta 27 tekrar, geçen hafta 24."` (Türkçe ek uyumu sorununu önler.) Koşul: geçen hafta > 0 ve bu hafta > geçen hafta.
+1. Hareket: `"<Ad>: bu hafta <X> <birim>, geçen hafta <Y>."` (ör. `"Dips: bu hafta 27 tekrar, geçen hafta 24."`; iki nokta biçimi kullanıcı onaylı, `'te` eki kullanılmaz). Birim: reps → `tekrar`; duration → X/Y `formatSeconds`, birim kelimesi yok; hacim → `kg`/`lb` (`formatInt` ile yuvarlanmış). Koşul: geçen hafta > 0 ve bu hafta > geçen hafta.
 2. Bölge: `"Bu hafta <bölge>: <X> set, geçen hafta <Y>."` Setler `formatAmount` (0,5'ler görünür). Kullanıcının hedeflerinden `goalMovesByRegion[region]` içinde olan ilk varsa sona `" · <etiket> hedefin için"`. Koşul: region null değil, geçen hafta > 0, bu hafta > geçen hafta.
 3. Süreklilik: `"<N> haftadır her hafta antrenmandasın."` Koşul: N ≥ 2.
 
