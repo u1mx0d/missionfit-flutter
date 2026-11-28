@@ -95,9 +95,13 @@ class SettingsRow extends StatelessWidget {
               ),
               if (value != null) ...[
                 const SizedBox(width: 8),
-                Text(
-                  value!,
-                  style: TextStyle(color: t.text, fontWeight: FontWeight.w600),
+                // Büyük yazıda dar ekranda taşmasın: değer kırılabilir.
+                Flexible(
+                  child: Text(
+                    value!,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(color: t.text, fontWeight: FontWeight.w600),
+                  ),
                 ),
               ],
               if (loading)

@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/food_providers.dart';
 import '../../app/profile_controller.dart';
 import '../../app/providers.dart';
 import '../../app/theme_controller.dart';
 import '../components/unsynced_sign_out.dart';
 import '../../domain/calories.dart';
 import '../../domain/format.dart';
+import '../../domain/macro_targets.dart';
 import '../../domain/notification_settings.dart';
 import '../../domain/units.dart';
 import '../../domain/week.dart';
@@ -32,6 +34,19 @@ String _leadLabel(int m) => switch (m) {
 };
 
 String _familyLabel(ThemeFamily f) => f == ThemeFamily.mono ? 'Mono' : 'Canlı';
+
+String _macroSubtitle(Profile p, MacroTargets macros) {
+  final parts = <String>[
+    if (macros.protein != null) 'P ${formatInt(macros.protein!)} g',
+    if (macros.carb != null) 'K ${formatInt(macros.carb!)} g',
+    if (macros.fat != null) 'Y ${formatInt(macros.fat!)} g',
+  ];
+  if (parts.isEmpty) return 'Otomatik hesaplanacak';
+  final allManual = p.proteinTargetG != null && p.carbTargetG != null && p.fatTargetG != null;
+  final anyManual = p.proteinTargetG != null || p.carbTargetG != null || p.fatTargetG != null;
+  final mode = allManual ? 'Elle belirlendi' : (anyManual ? 'Kısmen elle' : 'Otomatik');
+  return '$mode · ${parts.join(' · ')}';
+}
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -147,6 +162,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with WidgetsBindi
   Widget build(BuildContext context) {
     final t = mf(context);
     final p = ref.watch(profileProvider).value;
+    final macros = ref.watch(macroTargetsProvider);
     final email = ref.watch(currentUserEmailProvider);
     final theme = ref.watch(themeControllerProvider);
     final hasPassword = ref.watch(hasPasswordIdentityProvider);
@@ -203,6 +219,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> with WidgetsBindi
                     subtitle: goalParts.join(' · '),
                     value: p.calorieTarget == null ? '-' : '${formatInt(p.calorieTarget!)} kcal',
                     onTap: () => context.push('/profil/vucut'),
+                  ),
+                  SettingsRow(
+                    key: const Key('nutrition-goals-row'),
+                    icon: Icons.restaurant_menu,
+                    title: 'Beslenme hedeflerim',
+                    subtitle: _macroSubtitle(p, macros),
+                    onTap: () => context.push('/profil/beslenme'),
                   ),
                 ],
               ],
