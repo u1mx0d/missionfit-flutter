@@ -101,5 +101,5 @@ Modüller aynı kalıyor:
 - Görev 1-7 Antigravity ile yazıldı, Claude inceledi; hepsi push'landı (son `3738061`, 894 test).
 - Plan değişikliği (Görev 5 incelemesi): bugünkü önceki set öneriden **iki yönde** saparsa (ör. 1. set daha ağır) sonraki set onu takip eder; 50 set sınırında çökme giderildi.
 - Motivasyon satırı biçimi: `Dips: bu hafta 27 tekrar, geçen hafta 24.` (kullanıcı onayladı).
-- **Görev 8 (özette rekorlar) ertelendi:** özet ekranı donması (ANR) hâlâ açık; nedeni bulununca yapılır.
+- **Özet ekranı donması çözüldü (2026-11-28):** Dart değil GPU çökmesiydi. Mali-G610 sürücüsü Impeller'ın Vulkan işinde page fault (CS_BUS_FAULT) → ErrorDeviceLost → ekran son karede kalıyor. Düzeltme: AndroidManifest'te `io.flutter.embedding.android.ImpellerBackend = opengles`. Kullanıcı denedi, donma yok. Görev 8'in önü açıldı.
 - **Sıradaki: Görev 9, telefonda deneme.** APK derlendi (`build/app/outputs/flutter-apk/app-debug.apk`), telefon bağlı değildi; bağlanınca `adb install -r` ile kurulacak. Denenecek: bir hareketi 2. kez yapınca kutuda öneri + "Geçen sefer … · bugün … dene", rekor rozeti + çift titreşim, dinlenmede motivasyon satırı.

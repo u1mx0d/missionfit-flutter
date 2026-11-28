@@ -52,6 +52,11 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Nothing Phone 2a (Mali-G610): Impeller'ın Vulkan arka ucunda GPU page fault →
+             ErrorDeviceLost → ekran donuyor (özet ekranı, 2026-11-28). OpenGL ES ile çiziliyor. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.ImpellerBackend"
+            android:value="opengles" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
