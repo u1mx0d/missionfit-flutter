@@ -76,6 +76,7 @@ class CalorieSummary extends StatelessWidget {
         else if (showSentence)
           const SizedBox(height: 14),
         _ThreeColumns(summary: summary),
+        _KcalBar(summary: summary),
         if (showMacros) ...[
           const SizedBox(height: 12),
           _MacroColumns(totals: summary.totals, targets: macroTargets),
@@ -139,12 +140,10 @@ class _ThreeColumns extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: t.border),
-          bottom: BorderSide(color: t.border),
-        ),
+        // Alt çizgi yok: altındaki kalori çubuğu ayırıcı görevi görür.
+        border: Border(top: BorderSide(color: t.border)),
       ),
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.only(top: 12),
       child: IntrinsicHeight(
         child: Row(
           children: [
@@ -185,6 +184,51 @@ class _ThreeColumns extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Alınan / hedef doluluk çubuğu (kalori sütunlarının altında, tüm genişlik).
+/// Makro çubuklarından kalın: kalori birincil bilgi. Aşımda tamamı uyarı rengi.
+class _KcalBar extends StatelessWidget {
+  const _KcalBar({required this.summary});
+  final DailyNutritionSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mf(context);
+    final target = summary.target;
+    if (target == null || target <= 0) return const SizedBox.shrink();
+    final isOver = summary.over > 0;
+    final ratio = (summary.totals.kcal / target).clamp(0.0, 1.0);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 4),
+      child: Semantics(
+        label: 'Hedefin yüzde ${(summary.totals.kcal / target * 100).round()} kadarı alındı',
+        excludeSemantics: true,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: SizedBox(
+            height: 6,
+            child: Stack(
+              children: [
+                Positioned.fill(child: ColoredBox(color: t.border)),
+                Positioned.fill(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      key: const Key('kcal-fill'),
+                      widthFactor: ratio,
+                      heightFactor: 1,
+                      child: ColoredBox(color: isOver ? t.danger : t.accent),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

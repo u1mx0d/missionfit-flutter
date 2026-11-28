@@ -327,6 +327,10 @@ void main() {
     expect(find.text('170 / 295 g', findRichText: true), findsOneWidget);
     expect(find.text('52 / 65 g', findRichText: true), findsOneWidget);
     // Doluluk çubuğu gerçekten görünür (yükseklik > 0, genişlik orana göre).
+    // Kalori çubuğu alınan/hedef oranında dolu.
+    final kcalBar = t.getSize(find.byKey(const Key('kcal-fill')));
+    expect(kcalBar.height, greaterThan(0));
+    expect(kcalBar.width, greaterThan(0));
     final fill = t.getSize(find.byKey(const Key('macro-fill-PROTEİN')));
     expect(fill.height, greaterThan(0));
     expect(fill.width, greaterThan(0));
