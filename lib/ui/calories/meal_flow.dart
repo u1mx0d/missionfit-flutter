@@ -797,9 +797,10 @@ class _EmptyMealRow extends StatelessWidget {
                       Text(
                         mealName,
                         style: TextStyle(
-                          color: isCurrent ? t.accent : t.textMuted,
-                          fontSize: 15,
-                          fontWeight: isCurrent || isSelected ? FontWeight.w700 : FontWeight.w500,
+                          // Boş öğün soluk ama okunur: ad belirgin, "boş" ikincil.
+                          color: isCurrent ? t.accent : t.text.withValues(alpha: 0.6),
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       Text(
@@ -901,7 +902,7 @@ class _FilledMealContent extends StatelessWidget {
                             timeLabel,
                             style: TextStyle(
                               color: t.textMuted,
-                              fontSize: 13,
+                              fontSize: 12,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -912,8 +913,9 @@ class _FilledMealContent extends StatelessWidget {
                             mealName,
                             style: TextStyle(
                               color: isCurrent ? t.accent : t.text,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.2,
                             ),
                           ),
                         ),
