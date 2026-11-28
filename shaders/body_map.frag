@@ -32,6 +32,9 @@ uniform float uSelecting;
 uniform float uPulse;
 uniform float uLight;
 uniform vec4 uRim;
+// DENEME (spike): 1 = gölge nokta boyutuna güçlü yansır; 1 = çalışılan bölge kenarı.
+uniform float uStrong;
+uniform float uEdge;
 
 uniform sampler2D uShade;
 uniform sampler2D uIds;
@@ -101,10 +104,31 @@ vec4 dots(vec2 p) {
         selectedOf(regionId(uv + vec2(0.0, q.y))) * selectedOf(regionId(uv - vec2(0.0, q.y)));
     edge = 1.0 - n;
   }
+  // Çalışılan bölgenin dış kenarı: komşu nokta merkezlerinden biri farklı (daha düşük
+  // seviyeli) bölgedeyse.
+  float outline = 0.0;
+  if (uEdge > 0.5 && k > 0.0) {
+    vec2 q = vec2(uPitch) / uSize;
+    float m = min(min(levelK(regionId(uv + vec2(q.x, 0.0))), levelK(regionId(uv - vec2(q.x, 0.0)))),
+        min(levelK(regionId(uv + vec2(0.0, q.y))), levelK(regionId(uv - vec2(0.0, q.y)))));
+    outline = m < k - 0.01 ? 1.0 : 0.0;
+  }
   float r;
   vec3 col;
   float a;
-  if (k > 0.0) {
+  if (uStrong > 0.5) {
+    // Güçlü gölge: ışık eğrisi diklenir, nokta boyu 0,04–0,48 arası açılır.
+    float ls = smoothstep(0.08, 0.95, l);
+    if (k > 0.0) {
+      r = uPitch * (0.05 + 0.43 * ls * (0.7 + 0.3 * k));
+      col = uAccent.rgb;
+      a = uOffFloor > 0.0 ? 1.0 : (0.45 + 0.55 * ls) * (0.75 + 0.25 * k);
+    } else {
+      r = uPitch * (0.03 + 0.37 * ls);
+      col = uOff.rgb;
+      a = uLight > 0.5 ? mix(uOffFloor, 1.0, ls) : mix(uOffFloor, 1.0, 0.10 + 0.85 * ls);
+    }
+  } else if (k > 0.0) {
     r = uPitch * (0.10 + 0.34 * l * (0.55 + 0.45 * k));
     col = uAccent.rgb;
     // Koyu zeminde parlaklık kabartmayı taşır; açık zeminde (uOffFloor > 0) saydamlık
@@ -115,14 +139,26 @@ vec4 dots(vec2 p) {
     col = uOff.rgb;
     a = uLight > 0.5 ? mix(uOffFloor, 1.0, l) : mix(uOffFloor, 1.0, 0.12 + 0.78 * l);
   }
+  if (outline > 0.5) {
+    r = uPitch * 0.46;
+    col = uAccent.rgb * 0.55;
+    a = 1.0;
+  }
   if (sel > 0.5) {
     // Seçili: tam boy; kenar noktaları nabızla biraz daha büyük ve tam opak.
     r = uPitch * (0.34 + 0.10 * edge * (0.4 + 0.6 * uPulse));
     a = max(a, 0.75 + 0.25 * max(l, edge));
   }
   a = clamp(a * dimOf(id), 0.0, 1.0);
+  // Açık zeminde noktalar parlamaz, boyutla okunur: biraz büyük ve tam opak.
+  if (uLight > 0.5) {
+    r = min(r * 1.25 + 0.15 * uPitch, 0.48 * uPitch);
+    a = mix(a, 1.0, 0.5);
+  }
   float d = length(p - c);
-  float cov = 1.0 - smoothstep(r - 0.5, r + 0.5, d);
+  // Kenar yumuşatması nokta boyutuyla orantılı: küçük nokta bulanık lekeye dönmesin.
+  float aa = min(0.5, r * 0.35);
+  float cov = 1.0 - smoothstep(r - aa, r + aa, d);
   float alpha = a * cov;
   return vec4(col * alpha, alpha);
 }

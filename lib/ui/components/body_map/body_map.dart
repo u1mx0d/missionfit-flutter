@@ -24,6 +24,14 @@ const double bodyMapAspectRatio = 0.5;
 /// Mono nokta aralığı (mantıksal px).
 const double bodyMapDotPitch = 3.0;
 
+/// DENEME (spike): Mono detay seçenekleri; haritaya uzun basınca döner.
+/// A: sık nokta (2,0) · B: aynı ızgara + güçlü gölge + kenar · C: 2,2 + güçlü gölge.
+final spikeVariant = ValueNotifier<int>(0);
+const _spikeNames = ['A · sık nokta  ▸', 'B · güçlü gölge + kenar  ▸', 'C · ikisi birlikte  ▸'];
+const _spikePitch = [2.0, 3.0, 2.2];
+const _spikeStrong = [0.0, 1.0, 1.0];
+const _spikeEdge = [0.0, 1.0, 0.0];
+
 /// Sürüklemede piksel başına dönüş (derece).
 const double _degPerPx = 0.6;
 const Duration _introDuration = Duration(milliseconds: 2400);
@@ -250,7 +258,30 @@ class BodyMapState extends ConsumerState<BodyMap> with TickerProviderStateMixin 
             onHorizontalDragUpdate: _onDragUpdate,
             onHorizontalDragEnd: _onDragEnd,
             onTapUp: (d) => _onTapUp(d, frames, size),
-            child: RepaintBoundary(child: image),
+            onLongPress: () => spikeVariant.value = (spikeVariant.value + 1) % 3,
+            child: Stack(
+              children: [
+                Positioned.fill(child: RepaintBoundary(child: image)),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: spikeVariant,
+                    builder: (context, v, _) => GestureDetector(
+                      onTap: () => spikeVariant.value = (spikeVariant.value + 1) % 3,
+                      child: Container(
+                        color: const Color(0xCC000000),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        child: Text(
+                          _spikeNames[v],
+                          style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 13),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           );
         },
       );
@@ -323,7 +354,7 @@ class _BodyMapColors {
       dark ? const Color(0xFFA8AAA9) : const Color(0xFFF2F2F0),
       // Boş noktalar: koyu zeminde yazı rengi (ışık saydamlığa çevrilir); açık zeminde
       // basılı nokta-matris gibi orta gri.
-      dark ? t.text : t.textMuted,
+      dark ? t.text : const Color(0xFF5C5C5C),
       // Açık zeminde boş noktaların en düşük opaklığı; dolu noktalara uygulanmaz.
       dark ? 0 : 0.7,
       light: !dark,
@@ -364,7 +395,7 @@ class _BodyMapPainter extends CustomPainter {
     required this.selected,
     required this.pulse,
     required this.colors,
-  }) : super(repaint: pulse);
+  }) : super(repaint: Listenable.merge([pulse, spikeVariant]));
 
   final ui.FragmentShader shader;
   final BodyMapFrames frames;
@@ -393,7 +424,8 @@ class _BodyMapPainter extends CustomPainter {
     color(colors.base);
     color(colors.off);
     f(colors.style == BodyMapStyle.dots ? 0 : 1);
-    f(bodyMapDotPitch);
+    final v = spikeVariant.value;
+    f(_spikePitch[v]);
     f(colors.offFloor);
     levels.forEach(f);
     selected.forEach(f);
@@ -401,6 +433,8 @@ class _BodyMapPainter extends CustomPainter {
     f(pulse.value);
     f(colors.light ? 1 : 0);
     color(colors.rim);
+    f(_spikeStrong[v]);
+    f(_spikeEdge[v]);
     shader
       // Aynı paketli doku iki kez bağlanır: ışık bilineer, kimlik en yakın komşu.
       ..setImageSampler(0, frames.images[frame], filterQuality: FilterQuality.low)
