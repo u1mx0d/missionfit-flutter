@@ -51,6 +51,11 @@ class SyncEngine {
   static const _deletionsCursor = 'deletions';
   static const _catalogMarker = 'catalogs';
 
+  /// Sunucu kataloğu değişince (yeni yemek, egzersiz…) artırılır: işaretçideki sürüm
+  /// farklıysa katalog 7 gün beklemeden yeniden indirilir.
+  /// 2: 2026-11-28 ek yemek kataloğu (226 yemek).
+  static const catalogVersion = '2';
+
   /// sqlite'ta metin olarak saklanan jsonb sütunları.
   static const _jsonColumns = {'notification_settings', 'repeat_rule'};
 
@@ -321,11 +326,13 @@ class SyncEngine {
 
   // --- Kataloglar ------------------------------------------------------------------------
 
-  /// Kataloglar yalnızca yerelde boşsa ya da son indirme 7 günden eskiyse indirilir.
+  /// Kataloglar yerelde boşsa, son indirme 7 günden eskiyse ya da [catalogVersion]
+  /// değiştiyse indirilir.
   Future<void> downloadCatalogs() async {
     final marker = await _readCursor(_catalogMarker);
     final fresh =
         marker != null &&
+        marker.cursor == catalogVersion &&
         _clock().difference(DateTime.fromMillisecondsSinceEpoch(marker.lastPulledAt)) <
             catalogMaxAge;
     if (fresh && !await _catalogsEmpty()) return;
@@ -345,7 +352,7 @@ class SyncEngine {
           await _apply(info, row);
         }
       }
-      await _writeCursor(_catalogMarker, '');
+      await _writeCursor(_catalogMarker, catalogVersion);
     });
   }
 

@@ -352,6 +352,39 @@ void main() {
       expect(remote.catalogFetches, greaterThan(first));
       expect((await db.select(db.foods).getSingle()).nameTr, 'Yeşil elma');
     });
+
+    test('downloadCatalogs: katalog sürümü değişmişse 7 gün beklemeden indirir', () async {
+      remote.catalogs['foods'] = [
+        {
+          'id': uid(1),
+          'slug': 'elma',
+          'name_tr': 'Elma',
+          'name_search': 'elma',
+          'category': 'fruit',
+          'kcal_per_100g': 52,
+          'protein_per_100g': 0.3,
+          'carb_per_100g': 14,
+          'fat_per_100g': 0.2,
+          'default_serving_grams': 150,
+          'serving_label': '1 orta boy',
+          'source': 'seed',
+          'created_at': '2026-11-01T00:00:00+00:00',
+        },
+      ];
+      // Eski uygulama sürümünün yazdığı işaretçi: sürüm bilgisi yok ('').
+      await db
+          .into(db.syncCursors)
+          .insert(
+            SyncCursorsCompanion.insert(
+              targetTable: 'catalogs',
+              cursor: '',
+              lastPulledAt: Value(now.millisecondsSinceEpoch),
+            ),
+          );
+      await engine.downloadCatalogs();
+      expect(remote.catalogFetches, greaterThan(0));
+      expect((await db.select(db.foods).getSingle()).nameTr, 'Elma');
+    });
   });
 
   group('bırakılan işlemler', () {
