@@ -1,0 +1,569 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:missionfit/app/food_providers.dart';
+import 'package:missionfit/app/profile_controller.dart';
+import 'package:missionfit/app/today_provider.dart';
+import 'package:missionfit/domain/calories.dart';
+import 'package:missionfit/domain/dates.dart';
+import 'package:missionfit/domain/food.dart';
+import 'package:missionfit/domain/nutrition.dart';
+import 'package:missionfit/domain/week.dart';
+import 'package:missionfit/ui/calories/calories_screen.dart';
+import 'package:missionfit/ui/theme/accents.dart';
+import 'package:missionfit/ui/theme/app_theme.dart';
+import 'package:missionfit/ui/theme/mf_theme.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
+
+const _todayDate = '2026-11-28';
+const _yesterdayDate = '2026-11-27';
+
+const _chickenItem = FoodItem(
+  foodId: 'f-chicken',
+  name: 'Tavuk göğsü',
+  per100: FoodNutrients(
+    kcalPer100g: 165,
+    proteinPer100g: 31,
+    carbPer100g: 0,
+    fatPer100g: 3.6,
+    defaultServingGrams: 150,
+  ),
+  servingGrams: 150,
+  servingLabel: '1 porsiyon (150 g)',
+);
+
+class _FakeFoodStore {
+  _FakeFoodStore({
+    List<LoggedFood> entries = const [],
+    List<RecentFood> recents = const [],
+    List<FoodItem> catalog = const [],
+  }) : entries = List.of(entries),
+       recents = List.of(recents),
+       catalog = List.of(catalog);
+
+  final List<LoggedFood> entries;
+  final List<RecentFood> recents;
+  final List<FoodItem> catalog;
+  final List<FoodItem> customs = [];
+  final StreamController<void> _changes = StreamController<void>.broadcast();
+
+  void notify() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  void dispose() => _changes.close();
+}
+
+class _FakeFoodQueries extends Fake implements FoodQueries {
+  _FakeFoodQueries(this.store);
+  final _FakeFoodStore store;
+
+  List<LoggedFood> _dayEntries(LocalDate date) => [
+    for (final e in store.entries)
+      if (e.date == date) e,
+  ]..sort((a, b) => a.loggedAt.compareTo(b.loggedAt));
+
+  Map<LocalDate, double> _kcalMap(LocalDate from, LocalDate to) {
+    final map = <LocalDate, double>{};
+    for (final d in daysBetween(from, to)) {
+      final sum = store.entries.where((e) => e.date == d).fold<double>(0, (s, e) => s + e.kcal);
+      if (sum > 0) map[d] = sum;
+    }
+    return map;
+  }
+
+  @override
+  Stream<List<LoggedFood>> watchDay(String userId, LocalDate date) async* {
+    yield _dayEntries(date);
+    await for (final _ in store._changes.stream) {
+      yield _dayEntries(date);
+    }
+  }
+
+  @override
+  Stream<Map<LocalDate, double>> watchKcalByDay(
+    String userId,
+    LocalDate from,
+    LocalDate to,
+  ) async* {
+    yield _kcalMap(from, to);
+    await for (final _ in store._changes.stream) {
+      yield _kcalMap(from, to);
+    }
+  }
+
+  @override
+  Future<List<LoggedFood>> mealOn(String userId, LocalDate date, Meal meal) async => [
+    for (final e in _dayEntries(date))
+      if (e.meal == meal) e,
+  ];
+
+  @override
+  Future<List<RecentFood>> recents(String userId, {int days = 30, int limit = 15}) async =>
+      store.recents.take(limit).toList();
+
+  @override
+  Future<List<FoodItem>> search(String userId, String query, {int limit = 30}) async => [
+    ...store.customs,
+    ...store.catalog,
+  ].where((f) => f.name.toLowerCase().contains(query.trim().toLowerCase())).take(limit).toList();
+}
+
+class _FakeFoodRepository extends Fake implements FoodRepository {
+  _FakeFoodRepository(this.store);
+  final _FakeFoodStore store;
+  int _ids = 0;
+
+  final List<LoggedFood> addCalls = [];
+  final List<LoggedFood> updateCalls = [];
+  final List<String> deleteCalls = [];
+  final List<LoggedFood> restoreCalls = [];
+  final List<({LocalDate from, LocalDate to, Meal meal})> copyCalls = [];
+  final List<String> saveCustomCalls = [];
+
+  @override
+  Future<LoggedFood> add({
+    required LocalDate date,
+    required Meal meal,
+    required DateTime loggedAt,
+    FoodItem? item,
+    required String name,
+    required double amount,
+    required AmountUnit unit,
+    required double grams,
+    required double kcal,
+    required double protein,
+    required double carb,
+    required double fat,
+    bool manualKcal = false,
+  }) async {
+    final entry = LoggedFood(
+      id: 'added-${++_ids}',
+      date: date,
+      meal: meal,
+      name: name,
+      foodId: item?.foodId,
+      customFoodId: item?.customFoodId,
+      amount: amount,
+      unit: unit,
+      grams: grams,
+      kcal: kcal,
+      protein: protein,
+      carb: carb,
+      fat: fat,
+      manualKcal: manualKcal,
+      loggedAt: loggedAt,
+    );
+    store.entries.add(entry);
+    addCalls.add(entry);
+    store.notify();
+    return entry;
+  }
+
+  @override
+  Future<void> update(LoggedFood e) async {
+    final i = store.entries.indexWhere((x) => x.id == e.id);
+    if (i >= 0) store.entries[i] = e;
+    updateCalls.add(e);
+    store.notify();
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    store.entries.removeWhere((x) => x.id == id);
+    deleteCalls.add(id);
+    store.notify();
+  }
+
+  @override
+  Future<void> restore(LoggedFood e) async {
+    store.entries.add(e);
+    restoreCalls.add(e);
+    store.notify();
+  }
+
+  @override
+  Future<int> copyMeal({
+    required LocalDate from,
+    required LocalDate to,
+    required Meal meal,
+    required DateTime at,
+  }) async {
+    copyCalls.add((from: from, to: to, meal: meal));
+    final source = [
+      for (final e in store.entries)
+        if (e.date == from && e.meal == meal) e,
+    ];
+    for (final e in source) {
+      store.entries.add(
+        LoggedFood(
+          id: 'copied-${++_ids}',
+          date: to,
+          meal: meal,
+          name: e.name,
+          foodId: e.foodId,
+          customFoodId: e.customFoodId,
+          amount: e.amount,
+          unit: e.unit,
+          grams: e.grams,
+          kcal: e.kcal,
+          protein: e.protein,
+          carb: e.carb,
+          fat: e.fat,
+          manualKcal: e.manualKcal,
+          loggedAt: at,
+        ),
+      );
+    }
+    store.notify();
+    return source.length;
+  }
+
+  @override
+  Future<FoodItem?> saveCustom({
+    required String name,
+    required double grams,
+    required double kcal,
+    double protein = 0,
+    double carb = 0,
+    double fat = 0,
+  }) async {
+    final factor = 100 / grams;
+    if (kcal * factor > 950 ||
+        protein * factor > 100 ||
+        carb * factor > 100 ||
+        fat * factor > 100) {
+      return null;
+    }
+    saveCustomCalls.add(name);
+    final item = FoodItem(
+      customFoodId: 'custom-${++_ids}',
+      name: name,
+      per100: FoodNutrients(
+        kcalPer100g: kcal * factor,
+        proteinPer100g: protein * factor,
+        carbPer100g: carb * factor,
+        fatPer100g: fat * factor,
+        defaultServingGrams: grams,
+      ),
+      servingGrams: grams,
+      servingLabel: '${grams.toInt()} g',
+    );
+    store.customs.add(item);
+    return item;
+  }
+}
+
+class _FixedToday extends TodayNotifier {
+  _FixedToday(this._today);
+  final Today _today;
+
+  @override
+  Today build() => _today;
+}
+
+Profile _profile() => const Profile(
+  userId: 'u1',
+  calorieTarget: 2400,
+  calorieTargetIsManual: true,
+  weightKg: 80,
+  goal: Goal.lose,
+  weekStartsOn: WeekStartsOn.monday,
+  timezone: 'UTC',
+  createdAt: '2026-01-01',
+  updatedAt: '2026-01-01',
+);
+
+Future<({_FakeFoodStore store, _FakeFoodRepository repo})> _pump(
+  WidgetTester tester, {
+  List<LoggedFood> entries = const [],
+  List<RecentFood> recents = const [],
+  List<FoodItem> catalog = const [_chickenItem],
+  Today today = const Today(date: _todayDate, minutes: 13 * 60 + 30),
+}) async {
+  tester.view.physicalSize = const Size(400, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
+  final store = _FakeFoodStore(entries: entries, recents: recents, catalog: catalog);
+  addTearDown(store.dispose);
+  final queries = _FakeFoodQueries(store);
+  final repo = _FakeFoodRepository(store);
+
+  final container = ProviderContainer(
+    overrides: [
+      signedInUserIdProvider.overrideWithValue('u1'),
+      profileProvider.overrideWith((ref) => Stream.value(_profile())),
+      todayProvider.overrideWith(() => _FixedToday(today)),
+      foodQueriesProvider.overrideWithValue(queries),
+      foodRepositoryProvider.overrideWithValue(repo),
+    ],
+  );
+  addTearDown(container.dispose);
+
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: buildThemeData(
+          MfTheme.build(ThemeFamily.mono, Brightness.dark, AccentColor.kirmizi),
+        ),
+        home: const CaloriesScreen(),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (store: store, repo: repo);
+}
+
+void main() {
+  setUpAll(tzdata.initializeTimeZones);
+
+  testWidgets('son yemek + ile tek dokunuşta eklenir', (t) async {
+    final env = await _pump(
+      t,
+      recents: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 200,
+          unit: AmountUnit.g,
+          kcal: 330,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Tavuk göğsü'), findsOneWidget);
+    expect(find.text('200 g · 330 kcal'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('recent-add-0')));
+    await t.pumpAndSettle();
+
+    expect(env.repo.addCalls, hasLength(1));
+    expect(env.repo.addCalls.single.name, 'Tavuk göğsü');
+    expect(env.repo.addCalls.single.grams, 200);
+    expect(env.repo.addCalls.single.kcal, 330);
+    expect(find.text('Tavuk göğsü 200 g'), findsOneWidget);
+  });
+
+  testWidgets('tekrarla düğmesi yalnız dünde öğün varken görünür ve kopyalar', (t) async {
+    final env = await _pump(
+      t,
+      entries: [
+        LoggedFood(
+          id: 'y-breakfast',
+          date: _yesterdayDate,
+          meal: Meal.breakfast,
+          name: 'Yulaf',
+          amount: 80,
+          unit: AmountUnit.g,
+          grams: 80,
+          kcal: 300,
+          protein: 10,
+          carb: 54,
+          fat: 5,
+          loggedAt: DateTime.utc(2026, 11, 27, 8, 0),
+        ),
+      ],
+    );
+
+    // Dünde Öğle öğünü yok -> tekrarla düğmesi görünmemeli.
+    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('repeat-yesterday-meal')), findsNothing);
+
+    Navigator.of(t.element(find.byKey(const Key('food-search-field')))).pop();
+    await t.pumpAndSettle();
+
+    // Düne Öğle öğünü ekle -> artık görünmeli ve kopyalamalı.
+    env.store.entries.addAll([
+      LoggedFood(
+        id: 'y-lunch-1',
+        date: _yesterdayDate,
+        meal: Meal.lunch,
+        name: 'Tavuk göğsü',
+        foodId: _chickenItem.foodId,
+        amount: 200,
+        unit: AmountUnit.g,
+        grams: 200,
+        kcal: 330,
+        protein: 62,
+        carb: 0,
+        fat: 7.2,
+        loggedAt: DateTime.utc(2026, 11, 27, 13, 0),
+      ),
+      LoggedFood(
+        id: 'y-lunch-2',
+        date: _yesterdayDate,
+        meal: Meal.lunch,
+        name: 'Pilav',
+        amount: 150,
+        unit: AmountUnit.g,
+        grams: 150,
+        kcal: 500,
+        protein: 10,
+        carb: 100,
+        fat: 5,
+        loggedAt: DateTime.utc(2026, 11, 27, 13, 5),
+      ),
+    ]);
+
+    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('repeat-yesterday-meal')), findsOneWidget);
+    expect(find.text('Tavuk göğsü 200 g · Pilav 150 g'), findsOneWidget);
+    expect(find.text('830'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('repeat-yesterday-meal')));
+    await t.pumpAndSettle();
+
+    expect(env.repo.copyCalls, hasLength(1));
+    expect(env.repo.copyCalls.single.from, _yesterdayDate);
+    expect(env.repo.copyCalls.single.to, _todayDate);
+    expect(env.repo.copyCalls.single.meal, Meal.lunch);
+    expect(find.text('Tavuk göğsü 200 g'), findsOneWidget);
+    expect(find.text('Pilav 150 g'), findsOneWidget);
+  });
+
+  testWidgets('miktar + ile 210 g ve kcal güncellenir', (t) async {
+    final env = await _pump(
+      t,
+      recents: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 200,
+          unit: AmountUnit.g,
+          kcal: 330,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('recent-food-0')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('food-amount-value')), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('food-amount-value'))).data, '200');
+    expect(find.text('Öğleye ekle · 330 kcal'), findsOneWidget);
+
+    await t.tap(find.bySemanticsLabel('miktarı artır'));
+    await t.pumpAndSettle();
+
+    expect(t.widget<Text>(find.byKey(const Key('food-amount-value'))).data, '210');
+    // 210 g * 165 / 100 = 346.5 -> formatInt(346.5) = 347
+    expect(find.text('Öğleye ekle · 347 kcal'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('save-food-button')));
+    await t.pumpAndSettle();
+
+    expect(env.repo.addCalls, hasLength(1));
+    expect(env.repo.addCalls.single.grams, 210);
+    expect(find.text('Tavuk göğsü 210 g'), findsOneWidget);
+  });
+
+  testWidgets('elle girişte gram boşken kaydet düğmesi pasiftir', (t) async {
+    await _pump(t);
+
+    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('manual-food-link')));
+    await t.pumpAndSettle();
+
+    await t.enterText(find.byKey(const Key('manual-name')), 'Evde makarna');
+    await t.enterText(find.byKey(const Key('manual-kcal')), '650');
+    await t.pumpAndSettle();
+
+    final buttonFinder = find.descendant(
+      of: find.byKey(const Key('manual-save-button')),
+      matching: find.byType(FilledButton),
+    );
+    expect(t.widget<FilledButton>(buttonFinder).onPressed, isNull);
+
+    await t.enterText(find.byKey(const Key('manual-grams')), '350');
+    await t.pumpAndSettle();
+
+    expect(t.widget<FilledButton>(buttonFinder).onPressed, isNotNull);
+    expect(find.text('Öğleye ekle · 650 kcal'), findsOneWidget);
+  });
+
+  testWidgets('10 g / 200 kcal sınır aşımında kayıtlı yemekler anahtarı kapalıdır', (t) async {
+    final env = await _pump(t);
+
+    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('manual-food-link')));
+    await t.pumpAndSettle();
+
+    await t.enterText(find.byKey(const Key('manual-name')), 'Şekerleme');
+    await t.enterText(find.byKey(const Key('manual-grams')), '10');
+    await t.enterText(find.byKey(const Key('manual-kcal')), '200');
+    await t.pumpAndSettle();
+
+    final sw = t.widget<Switch>(find.byKey(const Key('save-custom-switch')));
+    expect(sw.value, isFalse);
+    expect(sw.onChanged, isNull);
+    expect(find.byKey(const Key('custom-limit-reason')), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('manual-save-button')));
+    await t.pumpAndSettle();
+
+    expect(env.repo.saveCustomCalls, isEmpty);
+    expect(env.repo.addCalls, hasLength(1));
+    expect(env.repo.addCalls.single.name, 'Şekerleme');
+    expect(env.repo.addCalls.single.grams, 10);
+    expect(env.repo.addCalls.single.kcal, 200);
+    expect(find.text('Şekerleme 10 g'), findsOneWidget);
+  });
+
+  testWidgets('sil → ana ekranda Geri al kaydı geri getirir', (t) async {
+    final existing = LoggedFood(
+      id: 'e1',
+      date: _todayDate,
+      meal: Meal.breakfast,
+      name: 'Yulaf',
+      amount: 80,
+      unit: AmountUnit.g,
+      grams: 80,
+      kcal: 300,
+      protein: 10,
+      carb: 54,
+      fat: 5,
+      loggedAt: DateTime.utc(2026, 11, 28, 8, 10),
+    );
+    final env = await _pump(t, entries: [existing]);
+
+    expect(find.text('Yulaf 80 g'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('food-entry-e1')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Kaydet'), findsOneWidget);
+    expect(find.text('Sil'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('delete-food-button')));
+    await t.pumpAndSettle();
+
+    expect(env.repo.deleteCalls, ['e1']);
+    expect(find.text('Yulaf 80 g'), findsNothing);
+    expect(find.text('Geri al'), findsOneWidget);
+
+    await t.tap(find.text('Geri al'));
+    await t.pumpAndSettle();
+
+    expect(env.repo.restoreCalls, [existing]);
+    expect(find.text('Yulaf 80 g'), findsOneWidget);
+  });
+}

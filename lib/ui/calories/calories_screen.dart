@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,8 +11,11 @@ import '../../domain/calories.dart';
 import '../../domain/nutrition.dart';
 import '../../domain/week.dart';
 import '../components/dot_grid.dart';
+import 'add_food_sheet.dart';
 import 'calorie_summary.dart';
 import 'date_strip.dart';
+import 'food_amount_screen.dart';
+import 'manual_food_screen.dart';
 import 'meal_flow.dart';
 
 int? _effectiveCalorieTarget(Profile? profile, int currentYear) {
@@ -52,6 +57,104 @@ class CaloriesScreen extends ConsumerWidget {
 
   /// Hedef eksikliğinde Profil > Vücut ve hedef ekranına yönlendirme.
   final VoidCallback? onSetTarget;
+
+  Future<FoodAmountResult?> _pushAmount(BuildContext context, FoodAmountArgs args) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) return router.push<FoodAmountResult>('/kalori/miktar', extra: args);
+    return Navigator.of(context).push<FoodAmountResult>(
+      MaterialPageRoute<FoodAmountResult>(builder: (_) => FoodAmountScreen(args: args)),
+    );
+  }
+
+  Future<void> _pushManual(BuildContext context, ManualFoodArgs args) async {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      await router.push<void>('/kalori/elle', extra: args);
+    } else {
+      await Navigator.of(context)
+          .push<void>(MaterialPageRoute<void>(builder: (_) => ManualFoodScreen(args: args)));
+    }
+  }
+
+  Future<void> _openAdd(BuildContext context, WidgetRef ref, Meal meal) async {
+    final action = await showAddFoodSheet(context, meal: meal);
+    if (action == null || !context.mounted) return;
+    switch (action) {
+      case AddFoodLogged():
+        return;
+      case AddFoodOpenAmount(
+        :final item,
+        :final amount,
+        :final unit,
+        :final meal,
+        :final date,
+        :final loggedAt,
+      ):
+        await _pushAmount(
+          context,
+          FoodAmountArgs.add(
+            item: item,
+            meal: meal,
+            date: date,
+            loggedAt: loggedAt,
+            initialAmount: amount,
+            initialUnit: unit,
+          ),
+        );
+      case AddFoodOpenManual(
+        :final meal,
+        :final date,
+        :final loggedAt,
+        :final initialName,
+        :final initialGrams,
+        :final initialKcal,
+      ):
+        await _pushManual(
+          context,
+          ManualFoodArgs(
+            meal: meal,
+            date: date,
+            loggedAt: loggedAt,
+            initialName: initialName,
+            initialGrams: initialGrams,
+            initialKcal: initialKcal,
+          ),
+        );
+    }
+  }
+
+  Future<void> _openEdit(BuildContext context, WidgetRef ref, LoggedFood entry) async {
+    final result = await _pushAmount(context, FoodAmountArgs.edit(entry: entry));
+    if (!context.mounted || result is! FoodAmountDeleted) return;
+    final deleted = result.entry;
+    final repo = ref.read(foodRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final bottomGap = MediaQuery.paddingOf(context).bottom + 12;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${deleted.name} silindi.'),
+          duration: const Duration(seconds: 5),
+          persist: false,
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(16, 0, 16, bottomGap),
+          action: SnackBarAction(
+            label: 'Geri al',
+            onPressed: () => unawaited(
+              repo.restore(deleted).then(
+                (_) {
+                  if (context.mounted) ref.invalidate(recentFoodsProvider);
+                },
+                onError: (_) => messenger.showSnackBar(
+                  const SnackBar(content: Text('İşlem yapılamadı. Tekrar dene.')),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -130,8 +233,12 @@ class CaloriesScreen extends ConsumerWidget {
                           consumedKcal: summary.totals.kcal,
                           minutesOfDay: today.minutes,
                           timeZone: timeZone,
-                          onAddMeal: onAdd,
-                          onEditEntry: onEditEntry,
+                          onAddMeal: (meal) => onAdd != null
+                              ? onAdd!(meal)
+                              : unawaited(_openAdd(context, ref, meal)),
+                          onEditEntry: (entry) => onEditEntry != null
+                              ? onEditEntry!(entry)
+                              : unawaited(_openEdit(context, ref, entry)),
                         ),
                       ],
                     ],

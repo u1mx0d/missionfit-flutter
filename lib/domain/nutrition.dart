@@ -18,6 +18,22 @@ const mealLabels = <Meal, String>{
   Meal.snack: 'Atıştırmalık',
 };
 
+/// Yönelme hâli ("Öğleye ekle"). Öğün listesi sabit olduğu için ek elle yazılır.
+const mealDative = <Meal, String>{
+  Meal.breakfast: 'Kahvaltıya',
+  Meal.lunch: 'Öğleye',
+  Meal.dinner: 'Akşama',
+  Meal.snack: 'Atıştırmalığa',
+};
+
+/// Belirtme hâli, küçük harf ("Dünkü kahvaltıyı tekrarla").
+const mealAccusative = <Meal, String>{
+  Meal.breakfast: 'kahvaltıyı',
+  Meal.lunch: 'öğleyi',
+  Meal.dinner: 'akşamı',
+  Meal.snack: 'atıştırmalığı',
+};
+
 class NutritionEntry {
   const NutritionEntry({
     required this.meal,
