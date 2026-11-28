@@ -47,6 +47,11 @@ class Profiles extends Table {
   TextColumn get goalMoves => text().nullable()();
   TextColumn get focusAreas => text().nullable()();
 
+  /// Elle belirlenen makro hedefleri (gram); null = kural tabanlı otomatik hedef.
+  IntColumn get proteinTargetG => integer().nullable()();
+  IntColumn get carbTargetG => integer().nullable()();
+  IntColumn get fatTargetG => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {userId};
 }

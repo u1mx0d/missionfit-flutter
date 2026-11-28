@@ -102,6 +102,9 @@ class Profile {
     this.trainingLevel,
     this.goalMoves = const [],
     this.focusAreas = const [],
+    this.proteinTargetG,
+    this.carbTargetG,
+    this.fatTargetG,
   });
 
   final String userId;
@@ -140,6 +143,11 @@ class Profile {
   final List<String> goalMoves;
   final List<FocusArea> focusAreas;
 
+  /// Elle belirlenen makro hedefleri (gram); null = otomatik hesap.
+  final int? proteinTargetG;
+  final int? carbTargetG;
+  final int? fatTargetG;
+
   factory Profile.fromRow(d.Profile r) {
     final ns = _tryDecode(r.notificationSettings);
     final style = _byName(TrainingStyle.values, r.trainingStyle);
@@ -173,6 +181,9 @@ class Profile {
       trainingLevel: _byName(TrainingLevel.values, r.trainingLevel),
       goalMoves: _goalMoveList(r.goalMoves),
       focusAreas: _enumList(FocusArea.values, r.focusAreas),
+      proteinTargetG: r.proteinTargetG,
+      carbTargetG: r.carbTargetG,
+      fatTargetG: r.fatTargetG,
     );
   }
 
@@ -208,6 +219,9 @@ class Profile {
     'training_level': trainingLevel?.name,
     'goal_moves': List<String>.of(goalMoves),
     'focus_areas': [for (final f in focusAreas) f.name],
+    'protein_target_g': proteinTargetG,
+    'carb_target_g': carbTargetG,
+    'fat_target_g': fatTargetG,
   };
 
   /// Sunucu satırı (snake_case, jsonb -> Map, boolean -> bool) -> yerel profil. Tolerant.
@@ -253,6 +267,9 @@ class Profile {
       trainingLevel: _byName(TrainingLevel.values, str('training_level')),
       goalMoves: _goalMoveList(m['goal_moves']),
       focusAreas: _enumList(FocusArea.values, m['focus_areas']),
+      proteinTargetG: integer('protein_target_g'),
+      carbTargetG: integer('carb_target_g'),
+      fatTargetG: integer('fat_target_g'),
     );
   }
 
@@ -295,6 +312,9 @@ class Profile {
     trainingLevel: Value(trainingLevel?.name),
     goalMoves: Value(jsonEncode(goalMoves)),
     focusAreas: Value(jsonEncode([for (final f in focusAreas) f.name])),
+    proteinTargetG: Value(proteinTargetG),
+    carbTargetG: Value(carbTargetG),
+    fatTargetG: Value(fatTargetG),
   );
 
   Profile copyWith({
@@ -321,6 +341,9 @@ class Profile {
     Object? trainingLevel = _keep,
     List<String>? goalMoves,
     List<FocusArea>? focusAreas,
+    Object? proteinTargetG = _keep,
+    Object? carbTargetG = _keep,
+    Object? fatTargetG = _keep,
   }) {
     final style = identical(trainingStyle, _keep)
         ? this.trainingStyle
@@ -359,6 +382,11 @@ class Profile {
           : trainingLevel as TrainingLevel?,
       goalMoves: goalMoves ?? this.goalMoves,
       focusAreas: focusAreas ?? this.focusAreas,
+      proteinTargetG: identical(proteinTargetG, _keep)
+          ? this.proteinTargetG
+          : proteinTargetG as int?,
+      carbTargetG: identical(carbTargetG, _keep) ? this.carbTargetG : carbTargetG as int?,
+      fatTargetG: identical(fatTargetG, _keep) ? this.fatTargetG : fatTargetG as int?,
     );
   }
 }

@@ -143,6 +143,9 @@ void main() {
             'display_name': 'Ayşe',
             'calorie_target_is_manual': 0,
             'notification_settings': '{"enabled":true}',
+            'protein_target_g': 140,
+            'carb_target_g': 210,
+            'fat_target_g': 60,
             'created_at': 'x',
             'updated_at': 'x',
           },
@@ -156,6 +159,9 @@ void main() {
       final p = remote.tables['profiles']![user]!;
       expect(p['calorie_target_is_manual'], false);
       expect(p['notification_settings'], {'enabled': true});
+      expect(p['protein_target_g'], 140);
+      expect(p['carb_target_g'], 210);
+      expect(p['fat_target_g'], 60);
     });
   });
 
@@ -254,6 +260,9 @@ void main() {
         'calorie_target_is_manual': true,
         'notification_settings': {'enabled': false},
         'units': 'kg',
+        'protein_target_g': 140,
+        'carb_target_g': 210,
+        'fat_target_g': 60,
         'unknown_future_column': 1,
         'created_at': '2026-11-18T09:00:00+00:00',
       });
@@ -262,6 +271,9 @@ void main() {
       expect(p.displayName, 'Ayşe');
       expect(p.calorieTargetIsManual, true);
       expect(p.notificationSettings, '{"enabled":false}');
+      expect(p.proteinTargetG, 140);
+      expect(p.carbTargetG, 210);
+      expect(p.fatTargetG, 60);
     });
 
     test('pull: 90 günden eski imleç tam yeniden indirme yapar', () async {

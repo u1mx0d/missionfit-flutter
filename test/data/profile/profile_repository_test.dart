@@ -308,4 +308,58 @@ void main() {
       expect(ops.single.payload['goal_moves'], ['kb_swing']);
     });
   });
+
+  group('makro hedefleri', () {
+    test('fromServer ve toPayload üç alanı okur ve yazar', () {
+      final p = Profile.fromServer({
+        'user_id': 'u1',
+        'protein_target_g': 150,
+        'carb_target_g': 220,
+        'fat_target_g': 65,
+      })!;
+      expect(p.proteinTargetG, 150);
+      expect(p.carbTargetG, 220);
+      expect(p.fatTargetG, 65);
+      final payload = p.toPayload();
+      expect(payload['protein_target_g'], 150);
+      expect(payload['carb_target_g'], 220);
+      expect(payload['fat_target_g'], 65);
+    });
+
+    test('copyWith dokunulmayanları korur, null ile temizler', () {
+      final p = Profile.fromServer({
+        'user_id': 'u1',
+        'protein_target_g': 150,
+        'carb_target_g': 220,
+        'fat_target_g': 65,
+      })!;
+      final kept = p.copyWith(displayName: 'Ali');
+      expect(kept.proteinTargetG, 150);
+      expect(kept.carbTargetG, 220);
+      expect(kept.fatTargetG, 65);
+      final cleared = p.copyWith(proteinTargetG: null, carbTargetG: null, fatTargetG: null);
+      expect(cleared.proteinTargetG, isNull);
+      expect(cleared.carbTargetG, isNull);
+      expect(cleared.fatTargetG, isNull);
+    });
+
+    test('update üç alanı yerelde saklar, okur ve outbox payloaduna yazar', () async {
+      await seed(db);
+      final outbox = OutboxRepository(db);
+      final repo = ProfileRepository(db, outbox);
+      await repo.update(
+        'u1',
+        (p) => p.copyWith(proteinTargetG: 160, carbTargetG: 200, fatTargetG: 70),
+      );
+      final p = await repo.watch('u1').first;
+      expect(p!.proteinTargetG, 160);
+      expect(p.carbTargetG, 200);
+      expect(p.fatTargetG, 70);
+      final ops = await outbox.pending();
+      expect(ops, hasLength(1));
+      expect(ops.single.payload['protein_target_g'], 160);
+      expect(ops.single.payload['carb_target_g'], 200);
+      expect(ops.single.payload['fat_target_g'], 70);
+    });
+  });
 }

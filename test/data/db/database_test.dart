@@ -224,6 +224,9 @@ void main() {
         );
     await v3.customStatement('DROP TABLE active_workout_plans');
     await v3.customStatement('DROP TABLE rest_memory');
+    await v3.customStatement('ALTER TABLE profiles DROP COLUMN protein_target_g');
+    await v3.customStatement('ALTER TABLE profiles DROP COLUMN carb_target_g');
+    await v3.customStatement('ALTER TABLE profiles DROP COLUMN fat_target_g');
     await v3.customStatement('PRAGMA user_version = 3');
     await v3.close();
 
@@ -248,6 +251,56 @@ void main() {
     expect(await migrated.select(migrated.activeWorkoutPlans).get(), hasLength(1));
     expect(await migrated.select(migrated.restMemory).get(), hasLength(1));
     final version = await migrated.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 4);
+    expect(version.read<int>('user_version'), 5);
+  });
+
+  test('v4 veritabanı v5e göçer, satır korunur ve makro sütunları null olur', () async {
+    final dir = Directory.systemTemp.createTempSync('mf_mig5');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/v4.sqlite');
+    final raw = sql.sqlite3.open(file.path);
+    raw.execute('''
+      CREATE TABLE profiles (
+        user_id TEXT NOT NULL, display_name TEXT NULL, height_cm REAL NULL, weight_kg REAL NULL,
+        birth_year INTEGER NULL, sex TEXT NULL, activity_level TEXT NULL, goal TEXT NULL,
+        calorie_target INTEGER NULL,
+        calorie_target_is_manual INTEGER NOT NULL DEFAULT 0 CHECK (calorie_target_is_manual IN (0, 1)),
+        units TEXT NOT NULL DEFAULT 'kg', week_starts_on TEXT NOT NULL DEFAULT 'monday',
+        timezone TEXT NOT NULL DEFAULT 'Europe/Istanbul', theme TEXT NOT NULL DEFAULT 'system',
+        accent TEXT NOT NULL DEFAULT 'indigo', theme_family TEXT NOT NULL DEFAULT 'canli',
+        accent_color TEXT NOT NULL DEFAULT 'yesil',
+        notification_settings TEXT NOT NULL DEFAULT '{"enabled": true, "task_lead_minutes": 10}',
+        onboarding_completed INTEGER NOT NULL DEFAULT 0 CHECK (onboarding_completed IN (0, 1)),
+        consented_at TEXT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        username TEXT NULL, avatar_path TEXT NULL,
+        training_style TEXT NULL, side_styles TEXT NULL, training_level TEXT NULL,
+        goal_moves TEXT NULL, focus_areas TEXT NULL,
+        PRIMARY KEY (user_id)
+      )''');
+    raw.execute(
+      'INSERT INTO profiles (user_id, display_name, created_at, updated_at) '
+      "VALUES ('u1', 'Ada', 'x', 'x')",
+    );
+    raw.execute(
+      'CREATE TABLE sync_cursors (table_name TEXT NOT NULL, cursor TEXT NOT NULL, '
+      'last_pulled_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (table_name))',
+    );
+    raw.execute(
+      "INSERT INTO sync_cursors (table_name, cursor) VALUES ('profiles', 'c1'), ('tasks', 'c2')",
+    );
+    raw.execute('PRAGMA user_version = 4');
+    raw.close();
+
+    final migrated = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(migrated.close);
+    final row = await migrated.select(migrated.profiles).getSingle();
+    final cursors = await migrated.select(migrated.syncCursors).get();
+    expect(cursors.map((c) => c.targetTable), ['tasks']);
+    expect(row.displayName, 'Ada');
+    expect(row.proteinTargetG, isNull);
+    expect(row.carbTargetG, isNull);
+    expect(row.fatTargetG, isNull);
+    final version = await migrated.customSelect('PRAGMA user_version').getSingle();
+    expect(version.read<int>('user_version'), 5);
   });
 }

@@ -57,7 +57,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -80,6 +80,14 @@ class AppDatabase extends _$AppDatabase {
       if (from < 4) {
         await m.createTable(activeWorkoutPlans);
         await m.createTable(restMemory);
+      }
+      if (from < 5) {
+        await m.addColumn(profiles, profiles.proteinTargetG);
+        await m.addColumn(profiles, profiles.carbTargetG);
+        await m.addColumn(profiles, profiles.fatTargetG);
+        // Eski şemayla çekilen profil satırları yeni sütunları taşımaz; imleç silinince
+        // sonraki çekme profili baştan alır.
+        await (delete(syncCursors)..where((c) => c.targetTable.equals('profiles'))).go();
       }
     },
   );

@@ -291,6 +291,33 @@ class $ProfilesTable extends Profiles with TableInfo<$ProfilesTable, Profile> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _proteinTargetGMeta = const VerificationMeta('proteinTargetG');
+  @override
+  late final GeneratedColumn<int> proteinTargetG = GeneratedColumn<int>(
+    'protein_target_g',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _carbTargetGMeta = const VerificationMeta('carbTargetG');
+  @override
+  late final GeneratedColumn<int> carbTargetG = GeneratedColumn<int>(
+    'carb_target_g',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fatTargetGMeta = const VerificationMeta('fatTargetG');
+  @override
+  late final GeneratedColumn<int> fatTargetG = GeneratedColumn<int>(
+    'fat_target_g',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     userId,
@@ -322,6 +349,9 @@ class $ProfilesTable extends Profiles with TableInfo<$ProfilesTable, Profile> {
     trainingLevel,
     goalMoves,
     focusAreas,
+    proteinTargetG,
+    carbTargetG,
+    fatTargetG,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -503,6 +533,24 @@ class $ProfilesTable extends Profiles with TableInfo<$ProfilesTable, Profile> {
         focusAreas.isAcceptableOrUnknown(data['focus_areas']!, _focusAreasMeta),
       );
     }
+    if (data.containsKey('protein_target_g')) {
+      context.handle(
+        _proteinTargetGMeta,
+        proteinTargetG.isAcceptableOrUnknown(data['protein_target_g']!, _proteinTargetGMeta),
+      );
+    }
+    if (data.containsKey('carb_target_g')) {
+      context.handle(
+        _carbTargetGMeta,
+        carbTargetG.isAcceptableOrUnknown(data['carb_target_g']!, _carbTargetGMeta),
+      );
+    }
+    if (data.containsKey('fat_target_g')) {
+      context.handle(
+        _fatTargetGMeta,
+        fatTargetG.isAcceptableOrUnknown(data['fat_target_g']!, _fatTargetGMeta),
+      );
+    }
     return context;
   }
 
@@ -622,6 +670,18 @@ class $ProfilesTable extends Profiles with TableInfo<$ProfilesTable, Profile> {
         DriftSqlType.string,
         data['${effectivePrefix}focus_areas'],
       ),
+      proteinTargetG: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}protein_target_g'],
+      ),
+      carbTargetG: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}carb_target_g'],
+      ),
+      fatTargetG: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fat_target_g'],
+      ),
     );
   }
 
@@ -665,6 +725,11 @@ class Profile extends DataClass implements Insertable<Profile> {
   final String? trainingLevel;
   final String? goalMoves;
   final String? focusAreas;
+
+  /// Elle belirlenen makro hedefleri (gram); null = kural tabanlı otomatik hedef.
+  final int? proteinTargetG;
+  final int? carbTargetG;
+  final int? fatTargetG;
   const Profile({
     required this.userId,
     this.displayName,
@@ -695,6 +760,9 @@ class Profile extends DataClass implements Insertable<Profile> {
     this.trainingLevel,
     this.goalMoves,
     this.focusAreas,
+    this.proteinTargetG,
+    this.carbTargetG,
+    this.fatTargetG,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -760,6 +828,15 @@ class Profile extends DataClass implements Insertable<Profile> {
     if (!nullToAbsent || focusAreas != null) {
       map['focus_areas'] = Variable<String>(focusAreas);
     }
+    if (!nullToAbsent || proteinTargetG != null) {
+      map['protein_target_g'] = Variable<int>(proteinTargetG);
+    }
+    if (!nullToAbsent || carbTargetG != null) {
+      map['carb_target_g'] = Variable<int>(carbTargetG);
+    }
+    if (!nullToAbsent || fatTargetG != null) {
+      map['fat_target_g'] = Variable<int>(fatTargetG);
+    }
     return map;
   }
 
@@ -802,6 +879,11 @@ class Profile extends DataClass implements Insertable<Profile> {
           : Value(trainingLevel),
       goalMoves: goalMoves == null && nullToAbsent ? const Value.absent() : Value(goalMoves),
       focusAreas: focusAreas == null && nullToAbsent ? const Value.absent() : Value(focusAreas),
+      proteinTargetG: proteinTargetG == null && nullToAbsent
+          ? const Value.absent()
+          : Value(proteinTargetG),
+      carbTargetG: carbTargetG == null && nullToAbsent ? const Value.absent() : Value(carbTargetG),
+      fatTargetG: fatTargetG == null && nullToAbsent ? const Value.absent() : Value(fatTargetG),
     );
   }
 
@@ -837,6 +919,9 @@ class Profile extends DataClass implements Insertable<Profile> {
       trainingLevel: serializer.fromJson<String?>(json['trainingLevel']),
       goalMoves: serializer.fromJson<String?>(json['goalMoves']),
       focusAreas: serializer.fromJson<String?>(json['focusAreas']),
+      proteinTargetG: serializer.fromJson<int?>(json['proteinTargetG']),
+      carbTargetG: serializer.fromJson<int?>(json['carbTargetG']),
+      fatTargetG: serializer.fromJson<int?>(json['fatTargetG']),
     );
   }
   @override
@@ -872,6 +957,9 @@ class Profile extends DataClass implements Insertable<Profile> {
       'trainingLevel': serializer.toJson<String?>(trainingLevel),
       'goalMoves': serializer.toJson<String?>(goalMoves),
       'focusAreas': serializer.toJson<String?>(focusAreas),
+      'proteinTargetG': serializer.toJson<int?>(proteinTargetG),
+      'carbTargetG': serializer.toJson<int?>(carbTargetG),
+      'fatTargetG': serializer.toJson<int?>(fatTargetG),
     };
   }
 
@@ -905,6 +993,9 @@ class Profile extends DataClass implements Insertable<Profile> {
     Value<String?> trainingLevel = const Value.absent(),
     Value<String?> goalMoves = const Value.absent(),
     Value<String?> focusAreas = const Value.absent(),
+    Value<int?> proteinTargetG = const Value.absent(),
+    Value<int?> carbTargetG = const Value.absent(),
+    Value<int?> fatTargetG = const Value.absent(),
   }) => Profile(
     userId: userId ?? this.userId,
     displayName: displayName.present ? displayName.value : this.displayName,
@@ -935,6 +1026,9 @@ class Profile extends DataClass implements Insertable<Profile> {
     trainingLevel: trainingLevel.present ? trainingLevel.value : this.trainingLevel,
     goalMoves: goalMoves.present ? goalMoves.value : this.goalMoves,
     focusAreas: focusAreas.present ? focusAreas.value : this.focusAreas,
+    proteinTargetG: proteinTargetG.present ? proteinTargetG.value : this.proteinTargetG,
+    carbTargetG: carbTargetG.present ? carbTargetG.value : this.carbTargetG,
+    fatTargetG: fatTargetG.present ? fatTargetG.value : this.fatTargetG,
   );
   Profile copyWithCompanion(ProfilesCompanion data) {
     return Profile(
@@ -973,6 +1067,9 @@ class Profile extends DataClass implements Insertable<Profile> {
       trainingLevel: data.trainingLevel.present ? data.trainingLevel.value : this.trainingLevel,
       goalMoves: data.goalMoves.present ? data.goalMoves.value : this.goalMoves,
       focusAreas: data.focusAreas.present ? data.focusAreas.value : this.focusAreas,
+      proteinTargetG: data.proteinTargetG.present ? data.proteinTargetG.value : this.proteinTargetG,
+      carbTargetG: data.carbTargetG.present ? data.carbTargetG.value : this.carbTargetG,
+      fatTargetG: data.fatTargetG.present ? data.fatTargetG.value : this.fatTargetG,
     );
   }
 
@@ -1007,7 +1104,10 @@ class Profile extends DataClass implements Insertable<Profile> {
           ..write('sideStyles: $sideStyles, ')
           ..write('trainingLevel: $trainingLevel, ')
           ..write('goalMoves: $goalMoves, ')
-          ..write('focusAreas: $focusAreas')
+          ..write('focusAreas: $focusAreas, ')
+          ..write('proteinTargetG: $proteinTargetG, ')
+          ..write('carbTargetG: $carbTargetG, ')
+          ..write('fatTargetG: $fatTargetG')
           ..write(')'))
         .toString();
   }
@@ -1043,6 +1143,9 @@ class Profile extends DataClass implements Insertable<Profile> {
     trainingLevel,
     goalMoves,
     focusAreas,
+    proteinTargetG,
+    carbTargetG,
+    fatTargetG,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -1076,7 +1179,10 @@ class Profile extends DataClass implements Insertable<Profile> {
           other.sideStyles == this.sideStyles &&
           other.trainingLevel == this.trainingLevel &&
           other.goalMoves == this.goalMoves &&
-          other.focusAreas == this.focusAreas);
+          other.focusAreas == this.focusAreas &&
+          other.proteinTargetG == this.proteinTargetG &&
+          other.carbTargetG == this.carbTargetG &&
+          other.fatTargetG == this.fatTargetG);
 }
 
 class ProfilesCompanion extends UpdateCompanion<Profile> {
@@ -1109,6 +1215,9 @@ class ProfilesCompanion extends UpdateCompanion<Profile> {
   final Value<String?> trainingLevel;
   final Value<String?> goalMoves;
   final Value<String?> focusAreas;
+  final Value<int?> proteinTargetG;
+  final Value<int?> carbTargetG;
+  final Value<int?> fatTargetG;
   final Value<int> rowid;
   const ProfilesCompanion({
     this.userId = const Value.absent(),
@@ -1140,6 +1249,9 @@ class ProfilesCompanion extends UpdateCompanion<Profile> {
     this.trainingLevel = const Value.absent(),
     this.goalMoves = const Value.absent(),
     this.focusAreas = const Value.absent(),
+    this.proteinTargetG = const Value.absent(),
+    this.carbTargetG = const Value.absent(),
+    this.fatTargetG = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ProfilesCompanion.insert({
@@ -1172,6 +1284,9 @@ class ProfilesCompanion extends UpdateCompanion<Profile> {
     this.trainingLevel = const Value.absent(),
     this.goalMoves = const Value.absent(),
     this.focusAreas = const Value.absent(),
+    this.proteinTargetG = const Value.absent(),
+    this.carbTargetG = const Value.absent(),
+    this.fatTargetG = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : userId = Value(userId),
        createdAt = Value(createdAt),
@@ -1206,6 +1321,9 @@ class ProfilesCompanion extends UpdateCompanion<Profile> {
     Expression<String>? trainingLevel,
     Expression<String>? goalMoves,
     Expression<String>? focusAreas,
+    Expression<int>? proteinTargetG,
+    Expression<int>? carbTargetG,
+    Expression<int>? fatTargetG,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1238,6 +1356,9 @@ class ProfilesCompanion extends UpdateCompanion<Profile> {
       if (trainingLevel != null) 'training_level': trainingLevel,
       if (goalMoves != null) 'goal_moves': goalMoves,
       if (focusAreas != null) 'focus_areas': focusAreas,
+      if (proteinTargetG != null) 'protein_target_g': proteinTargetG,
+      if (carbTargetG != null) 'carb_target_g': carbTargetG,
+      if (fatTargetG != null) 'fat_target_g': fatTargetG,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1272,6 +1393,9 @@ class ProfilesCompanion extends UpdateCompanion<Profile> {
     Value<String?>? trainingLevel,
     Value<String?>? goalMoves,
     Value<String?>? focusAreas,
+    Value<int?>? proteinTargetG,
+    Value<int?>? carbTargetG,
+    Value<int?>? fatTargetG,
     Value<int>? rowid,
   }) {
     return ProfilesCompanion(
@@ -1304,6 +1428,9 @@ class ProfilesCompanion extends UpdateCompanion<Profile> {
       trainingLevel: trainingLevel ?? this.trainingLevel,
       goalMoves: goalMoves ?? this.goalMoves,
       focusAreas: focusAreas ?? this.focusAreas,
+      proteinTargetG: proteinTargetG ?? this.proteinTargetG,
+      carbTargetG: carbTargetG ?? this.carbTargetG,
+      fatTargetG: fatTargetG ?? this.fatTargetG,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1398,6 +1525,15 @@ class ProfilesCompanion extends UpdateCompanion<Profile> {
     if (focusAreas.present) {
       map['focus_areas'] = Variable<String>(focusAreas.value);
     }
+    if (proteinTargetG.present) {
+      map['protein_target_g'] = Variable<int>(proteinTargetG.value);
+    }
+    if (carbTargetG.present) {
+      map['carb_target_g'] = Variable<int>(carbTargetG.value);
+    }
+    if (fatTargetG.present) {
+      map['fat_target_g'] = Variable<int>(fatTargetG.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1436,6 +1572,9 @@ class ProfilesCompanion extends UpdateCompanion<Profile> {
           ..write('trainingLevel: $trainingLevel, ')
           ..write('goalMoves: $goalMoves, ')
           ..write('focusAreas: $focusAreas, ')
+          ..write('proteinTargetG: $proteinTargetG, ')
+          ..write('carbTargetG: $carbTargetG, ')
+          ..write('fatTargetG: $fatTargetG, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10301,6 +10440,9 @@ typedef $$ProfilesTableCreateCompanionBuilder = ProfilesCompanion Function({
   Value<String?> trainingLevel,
   Value<String?> goalMoves,
   Value<String?> focusAreas,
+  Value<int?> proteinTargetG,
+  Value<int?> carbTargetG,
+  Value<int?> fatTargetG,
   Value<int> rowid,
 });
 typedef $$ProfilesTableUpdateCompanionBuilder = ProfilesCompanion Function({
@@ -10333,6 +10475,9 @@ typedef $$ProfilesTableUpdateCompanionBuilder = ProfilesCompanion Function({
   Value<String?> trainingLevel,
   Value<String?> goalMoves,
   Value<String?> focusAreas,
+  Value<int?> proteinTargetG,
+  Value<int?> carbTargetG,
+  Value<int?> fatTargetG,
   Value<int> rowid,
 });
 
@@ -10436,6 +10581,15 @@ class $$ProfilesTableFilterComposer extends Composer<_$AppDatabase, $ProfilesTab
 
   ColumnFilters<String> get focusAreas =>
       $composableBuilder(column: $table.focusAreas, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get proteinTargetG =>
+      $composableBuilder(column: $table.proteinTargetG, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get carbTargetG =>
+      $composableBuilder(column: $table.carbTargetG, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get fatTargetG =>
+      $composableBuilder(column: $table.fatTargetG, builder: (column) => ColumnFilters(column));
 }
 
 class $$ProfilesTableOrderingComposer extends Composer<_$AppDatabase, $ProfilesTable> {
@@ -10546,6 +10700,17 @@ class $$ProfilesTableOrderingComposer extends Composer<_$AppDatabase, $ProfilesT
 
   ColumnOrderings<String> get focusAreas =>
       $composableBuilder(column: $table.focusAreas, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get proteinTargetG => $composableBuilder(
+    column: $table.proteinTargetG,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get carbTargetG =>
+      $composableBuilder(column: $table.carbTargetG, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get fatTargetG =>
+      $composableBuilder(column: $table.fatTargetG, builder: (column) => ColumnOrderings(column));
 }
 
 class $$ProfilesTableAnnotationComposer extends Composer<_$AppDatabase, $ProfilesTable> {
@@ -10642,6 +10807,15 @@ class $$ProfilesTableAnnotationComposer extends Composer<_$AppDatabase, $Profile
 
   GeneratedColumn<String> get focusAreas =>
       $composableBuilder(column: $table.focusAreas, builder: (column) => column);
+
+  GeneratedColumn<int> get proteinTargetG =>
+      $composableBuilder(column: $table.proteinTargetG, builder: (column) => column);
+
+  GeneratedColumn<int> get carbTargetG =>
+      $composableBuilder(column: $table.carbTargetG, builder: (column) => column);
+
+  GeneratedColumn<int> get fatTargetG =>
+      $composableBuilder(column: $table.fatTargetG, builder: (column) => column);
 }
 
 class $$ProfilesTableTableManager
@@ -10699,6 +10873,9 @@ class $$ProfilesTableTableManager
                 Value<String?> trainingLevel = const Value.absent(),
                 Value<String?> goalMoves = const Value.absent(),
                 Value<String?> focusAreas = const Value.absent(),
+                Value<int?> proteinTargetG = const Value.absent(),
+                Value<int?> carbTargetG = const Value.absent(),
+                Value<int?> fatTargetG = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProfilesCompanion(
                 userId: userId,
@@ -10730,6 +10907,9 @@ class $$ProfilesTableTableManager
                 trainingLevel: trainingLevel,
                 goalMoves: goalMoves,
                 focusAreas: focusAreas,
+                proteinTargetG: proteinTargetG,
+                carbTargetG: carbTargetG,
+                fatTargetG: fatTargetG,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10763,6 +10943,9 @@ class $$ProfilesTableTableManager
                 Value<String?> trainingLevel = const Value.absent(),
                 Value<String?> goalMoves = const Value.absent(),
                 Value<String?> focusAreas = const Value.absent(),
+                Value<int?> proteinTargetG = const Value.absent(),
+                Value<int?> carbTargetG = const Value.absent(),
+                Value<int?> fatTargetG = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProfilesCompanion.insert(
                 userId: userId,
@@ -10794,6 +10977,9 @@ class $$ProfilesTableTableManager
                 trainingLevel: trainingLevel,
                 goalMoves: goalMoves,
                 focusAreas: focusAreas,
+                proteinTargetG: proteinTargetG,
+                carbTargetG: carbTargetG,
+                fatTargetG: fatTargetG,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
