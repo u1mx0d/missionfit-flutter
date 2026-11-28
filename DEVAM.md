@@ -103,3 +103,9 @@ Modüller aynı kalıyor:
 - Motivasyon satırı biçimi: `Dips: bu hafta 27 tekrar, geçen hafta 24.` (kullanıcı onayladı).
 - **Özet ekranı donması çözüldü (2026-11-28):** Dart değil GPU çökmesiydi. Mali-G610 sürücüsü Impeller'ın Vulkan işinde page fault (CS_BUS_FAULT) → ErrorDeviceLost → ekran son karede kalıyor. Düzeltme: AndroidManifest'te `io.flutter.embedding.android.ImpellerBackend = opengles`. Kullanıcı denedi, donma yok. Görev 8'in önü açıldı.
 - **Sıradaki: Görev 9, telefonda deneme.** APK derlendi (`build/app/outputs/flutter-apk/app-debug.apk`), telefon bağlı değildi; bağlanınca `adb install -r` ile kurulacak. Denenecek: bir hareketi 2. kez yapınca kutuda öneri + "Geçen sefer … · bugün … dene", rekor rozeti + çift titreşim, dinlenmede motivasyon satırı.
+
+## 2026-11-28 öğleden sonra: Maket yenilendi
+- Görev 8 (özette rekorlar) yapıldı (`bef930e`). Aşama 2b bitti; yalnızca Görev 9 (telefonda uzun deneme) kullanıcıda.
+- Maket (spec `2026-11-28-maket-heykel-ve-dambil-design.md`, plan aynı tarih): Mono da heykel kullanıyor; nokta modeli `spike/mono-detay` dalında deney. Figür ekranın ~%55'i. Durunca 720×1440 keskin kare (`assets/body_map_hd`, Blender `--height 1440`). Renk "boyalı taş": vurgu taşın gölgesiyle çarpılır, griyle karışmaz; keskin kenar, hafif hare (kullanıcı `spike/renk` C seçeneğini seçti).
+- Dambıl/kettlebell ağırlığının altında "tek dambıl"/"tek kettlebell".
+- Sıradaki: kullanıcı 4 temada (Mono/Canlı × açık/koyu) bakıp geri bildirim verir; ardından Aşama 3 (Kalori + Görevler) beyin fırtınası.

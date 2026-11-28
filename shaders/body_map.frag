@@ -144,7 +144,7 @@ float levelSmooth(vec2 uv) {
   float n = 0.0;
   for (int dy = -1; dy <= 1; dy++) {
     for (int dx = -1; dx <= 1; dx++) {
-      float id = regionId(uv + vec2(float(dx), float(dy)) * kTexel * 2.5);
+      float id = regionId(uv + vec2(float(dx), float(dy)) * kTexel);
       if (id < 14.5) {
         sum += levelK(id);
         n += 1.0;
@@ -174,20 +174,22 @@ vec4 glow(vec2 p) {
   float lum = lw > 0.0 ? clamp(lum0 + 0.9 * (lum0 - lb / lw), 0.0, 1.0) : lum0;
 
   vec3 stone;
-  vec3 lit;
   if (uLight > 0.5) {
     // Açık taş: ışık tabana, gölge kenar grisine doğru; koyu bir figüre dönmez.
     stone = mix(uRim.rgb, uBase.rgb, pow(clamp(lum * 1.08, 0.0, 1.0), 1.6));
-    // Kasın ışık-gölgesi korunur: gölgede koyu vurgu, ışıkta tam vurgu + hafif beyaz.
-    lit = uAccent.rgb * (0.30 + 1.05 * pow(lum, 1.5)) + vec3(0.32) * pow(lum, 4.0);
   } else {
     stone = uBase.rgb * lum;
-    // Koyu zeminde parlak vurgu (ör. Canlı yeşili) doymasın: tepe ~0,95, parlama hafif.
-    lit = uAccent.rgb * (0.12 + 0.83 * pow(lum, 1.6)) + vec3(0.10) * pow(lum, 5.0);
   }
-  // En yoğun seviyede bile ~%70 renk: kasın kendi gölgesi altından görünür.
-  float m = 0.7 * pow(t, 0.8);
-  vec3 col = clamp(mix(stone, lit, m), 0.0, 1.0) * dimOf(id);
+  // Boyalı taş: vurgu griyle karışmaz (soluk somon/pembe olmasın); taşın ışık-gölgesi
+  // vurgu tonuyla çarpılır, böylece renk doygun kalır ve kas biçimi rengin içinde görünür.
+  vec3 hue = uAccent.rgb / max(max(uAccent.r, uAccent.g), max(uAccent.b, 0.001));
+  // Açık taşın ışık aralığı dar (kenar grisi → beyaz); boyada genişletilir ki gölge okunsun.
+  float sl = uLight > 0.5 ? clamp(pow(stone.r, 1.8) * 1.08, 0.0, 1.0)
+                          : clamp(stone.r * 1.35, 0.0, 1.0);
+  vec3 dyed = clamp(hue * sl * (uLight > 0.5 ? 0.92 : 1.1), 0.0, 1.0);
+  // Seviye doygunluğu belirler: 1 → ~%40, 2 → ~%70, 3 → tam.
+  float m = pow(t, 0.8);
+  vec3 col = clamp(mix(stone, dyed, m), 0.0, 1.0) * dimOf(id);
 
   // Seçili bölgenin kenarı: ~1,25 px uzaktaki dört komşudan biri seçili değilse çizgi.
   if (uSelecting > 0.5 && selectedOf(id) > 0.5 && a > 0.0) {
@@ -213,7 +215,8 @@ vec4 glow(vec2 p) {
       wsum += w;
     }
   }
-  float h = sum / wsum * (uLight > 0.5 ? 0.5 : 0.35);
+  // Hafif hare: neon tabela gibi görünmesin.
+  float h = sum / wsum * (uLight > 0.5 ? 0.5 : 0.35) * 0.35;
 
   if (uLight > 0.5) {
     // Siluet kenarı: ~1,5 px içerideki komşulardan biri boşsa kenar grisi.
