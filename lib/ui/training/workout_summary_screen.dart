@@ -6,6 +6,7 @@ import '../../app/profile_controller.dart';
 import '../../app/workout_providers.dart';
 import '../../domain/body_map.dart';
 import '../../domain/format.dart';
+import '../../domain/records.dart';
 import '../../domain/turkish_text.dart';
 import '../../domain/units.dart';
 import '../../domain/workout_summary.dart';
@@ -169,19 +170,26 @@ class _Body extends ConsumerWidget {
             },
           ),
         ),
-        const SizedBox(height: 28),
-        Semantics(
-          header: true,
-          child: Text(
-            _label(t, 'Bu antrenman'),
-            style: TextStyle(
-              color: t.textMuted,
-              fontSize: mono ? 12 : 13,
-              fontWeight: FontWeight.w600,
-              letterSpacing: mono ? 1.6 : 0.2,
+        if (view.records.isNotEmpty) ...[
+          const SizedBox(height: 28),
+          const _SectionHeader(title: 'Rekorlar'),
+          const SizedBox(height: 10),
+          MfCard(
+            key: const Key('summary-records'),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < view.records.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  _RecordRow(record: view.records[i], unit: unit),
+                ],
+              ],
             ),
           ),
-        ),
+        ],
+        const SizedBox(height: 28),
+        const _SectionHeader(title: 'Bu antrenman'),
         const SizedBox(height: 8),
         SizedBox(
           height: 320,
@@ -199,6 +207,67 @@ class _Body extends ConsumerWidget {
           _MuscleRow(name: nameOf[m.slug] ?? m.slug, sets: m.sets, level: bodyMapLevel(m.sets)),
         const SizedBox(height: 24),
         FocusCta(label: 'Tamam', onPressed: onDone),
+      ],
+    );
+  }
+}
+
+/// Bölüm başlığı (Mono'da büyük harf ve aralıklı).
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mf(context);
+    final mono = _isMono(t);
+    return Semantics(
+      header: true,
+      child: Text(
+        _label(t, title),
+        style: TextStyle(
+          color: t.textMuted,
+          fontSize: mono ? 12 : 13,
+          fontWeight: FontWeight.w600,
+          letterSpacing: mono ? 1.6 : 0.2,
+        ),
+      ),
+    );
+  }
+}
+
+/// Özette kırılan tek kişisel rekor satırı: `<hareket adı> · <yeni> (önce <eski>)`.
+class _RecordRow extends ConsumerWidget {
+  const _RecordRow({required this.record, required this.unit});
+  final RecordBreak record;
+  final WeightUnit unit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = mf(context);
+    final info = ref.watch(exerciseInfoProvider(record.exerciseId)).value;
+    final name = info?.nameTr ?? '…';
+    final equipment = info?.equipment ?? 'barbell';
+    final current = recordValueText(record.metric, record.value, equipment, unit);
+    final previous = recordValueText(record.metric, record.previous, equipment, unit);
+    final line = '$name · $current (önce $previous)';
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        ExcludeSemantics(
+          child: Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: t.accent),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            line,
+            style: TextStyle(color: t.text, fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+        ),
       ],
     );
   }

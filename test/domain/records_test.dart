@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:missionfit/domain/active_workout.dart';
 import 'package:missionfit/domain/records.dart';
+import 'package:missionfit/domain/units.dart';
 
 int _n = 0;
 LoggedSet set(String exId, int idx, {int order = 0, double? w, int? reps, int? dur}) => LoggedSet(
@@ -88,6 +89,23 @@ void main() {
         metricByExercise: const {'dips': RecordMetric.reps},
       );
       expect(recs, isEmpty);
+    });
+  });
+
+  group('recordValueText', () {
+    test('reps → tekrar metni', () {
+      expect(recordValueText(RecordMetric.reps, 12, 'bodyweight', WeightUnit.kg), '12 tekrar');
+    });
+
+    test('duration → formatSeconds', () {
+      expect(recordValueText(RecordMetric.duration, 45, 'bodyweight', WeightUnit.kg), '0:45');
+      expect(recordValueText(RecordMetric.duration, 125, 'bodyweight', WeightUnit.lb), '2:05');
+    });
+
+    test('weight → kg ve lb (adım ızgarasına oturtularak)', () {
+      expect(recordValueText(RecordMetric.weight, 62.5, 'barbell', WeightUnit.kg), '62,5 kg');
+      expect(recordValueText(RecordMetric.weight, 60, 'barbell', WeightUnit.kg), '60 kg');
+      expect(recordValueText(RecordMetric.weight, 61.2, 'barbell', WeightUnit.lb), '135 lb');
     });
   });
 }

@@ -5,6 +5,7 @@ import '../data/workout/workout_repository.dart';
 import '../domain/active_workout.dart';
 import '../domain/motivation.dart';
 import '../domain/progression.dart';
+import '../domain/records.dart';
 import '../domain/units.dart';
 import '../domain/week.dart';
 import 'profile_controller.dart';
@@ -52,8 +53,12 @@ final recentWorkoutsProvider = FutureProvider<List<RecentWorkout>>((ref) {
   return ref.watch(workoutQueriesProvider).recent(userId);
 });
 
-/// Antrenman özeti: oturumun kendisi ve YALNIZCA bu oturumun maketi (haftalık kademelerle).
-typedef WorkoutSummaryView = ({SessionSummaryData data, WeeklyBodyMap map});
+/// Antrenman özeti: oturumun kendisi, yalnızca bu oturumun maketi ve kırılan rekorlar.
+typedef WorkoutSummaryView = ({
+  SessionSummaryData data,
+  WeeklyBodyMap map,
+  List<RecordBreak> records,
+});
 
 /// Oturum bulunamazsa null.
 final workoutSummaryProvider = FutureProvider.autoDispose.family<WorkoutSummaryView?, String>((
@@ -63,7 +68,11 @@ final workoutSummaryProvider = FutureProvider.autoDispose.family<WorkoutSummaryV
   final q = ref.watch(workoutQueriesProvider);
   final data = await q.sessionSummary(sessionId);
   if (data == null) return null;
-  return (data: data, map: await q.sessionBodyMap(sessionId));
+  return (
+    data: data,
+    map: await q.sessionBodyMap(sessionId),
+    records: await q.sessionRecordBreaks(sessionId),
+  );
 });
 
 /// Hareketin adı, takip tipi, ekipmanı ve bölgesi (odak modu şeridi ve başlığı).

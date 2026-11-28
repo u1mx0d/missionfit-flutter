@@ -8,6 +8,7 @@ import 'package:missionfit/app/profile_controller.dart';
 import 'package:missionfit/app/workout_providers.dart';
 import 'package:missionfit/domain/body_map.dart';
 import 'package:missionfit/domain/muscle_coverage.dart';
+import 'package:missionfit/domain/records.dart';
 import 'package:missionfit/domain/units.dart';
 import 'package:missionfit/domain/workout_summary.dart';
 import 'package:missionfit/ui/components/body_map/body_map.dart';
@@ -51,9 +52,34 @@ WeeklyBodyMap _map(Map<String, double> sets) => WeeklyBodyMap(
 
 const _names = {'chest': 'Göğüs kası', 'triceps': 'Triseps', 'shoulders': 'Omuz kası'};
 
+const _catalog = {
+  'bench': ExerciseOption(
+    id: 'bench',
+    nameTr: 'Bench Press',
+    tracking: 'weight_reps',
+    equipment: 'barbell',
+    region: BodyRegion.chest,
+  ),
+  'dips': ExerciseOption(
+    id: 'dips',
+    nameTr: 'Dips',
+    tracking: 'reps',
+    equipment: 'bodyweight',
+    region: BodyRegion.arms,
+  ),
+  'plank': ExerciseOption(
+    id: 'plank',
+    nameTr: 'Plank',
+    tracking: 'duration',
+    equipment: 'bodyweight',
+    region: BodyRegion.core,
+  ),
+};
+
 class _FakeQueries extends Fake implements WorkoutQueries {
-  _FakeQueries(this.data);
+  _FakeQueries(this.data, [this.records = const []]);
   final SessionSummaryData? data;
+  final List<RecordBreak> records;
   final asked = <String>[];
 
   @override
@@ -64,6 +90,15 @@ class _FakeQueries extends Fake implements WorkoutQueries {
 
   @override
   Future<WeeklyBodyMap> sessionBodyMap(String sessionId) async => _map(_sessionSets);
+
+  @override
+  Future<List<RecordBreak>> sessionRecordBreaks(String sessionId) async => records;
+
+  @override
+  Future<Map<String, ExerciseOption>> exercisesByIds(Iterable<String> ids) async => {
+    for (final id in ids)
+      if (_catalog[id] != null) id: _catalog[id]!,
+  };
 
   @override
   Stream<List<MuscleGroupOption>> watchMuscleGroups() => Stream.value([
@@ -82,6 +117,7 @@ class _Ctx {
 Future<_Ctx> _pump(
   WidgetTester tester, {
   SessionSummaryData? data,
+  List<RecordBreak> records = const [],
   bool missing = false,
   WeightUnit units = WeightUnit.kg,
   ThemeFamily family = ThemeFamily.canli,
@@ -92,7 +128,7 @@ Future<_Ctx> _pump(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final queries = _FakeQueries(missing ? null : (data ?? _data()));
+  final queries = _FakeQueries(missing ? null : (data ?? _data()), records);
   final router = GoRouter(
     initialLocation: '/antrenman/ozet/s1',
     routes: [
@@ -233,5 +269,80 @@ void main() {
     expect(t.takeException(), isNull);
     await _scrollTo(t, find.text('Tamam'));
     expect(t.getSize(find.widgetWithText(FilledButton, 'Tamam')).height, greaterThanOrEqualTo(48));
+  });
+
+  group('Rekorlar', () {
+    const twoRecords = [
+      RecordBreak(
+        exerciseId: 'bench',
+        setId: 's-1',
+        metric: RecordMetric.weight,
+        value: 65,
+        previous: 60,
+      ),
+      RecordBreak(
+        exerciseId: 'dips',
+        setId: 's-2',
+        metric: RecordMetric.reps,
+        value: 12,
+        previous: 10,
+      ),
+    ];
+
+    testWidgets('iki rekorlu oturumda Rekorlar başlığı ve iki satır istatistikle maket arasında', (
+      t,
+    ) async {
+      await _pump(t, records: twoRecords);
+      expect(find.text('Rekorlar'), findsOneWidget);
+      expect(find.text('Bench Press · 65 kg (önce 60 kg)'), findsOneWidget);
+      expect(find.text('Dips · 12 tekrar (önce 10 tekrar)'), findsOneWidget);
+
+      final statsBottom = t.getBottomLeft(find.text('kcal')).dy;
+      final recordsTop = t.getTopLeft(find.text('Rekorlar')).dy;
+      final bodyMapTitleTop = t.getTopLeft(find.text('Bu antrenman')).dy;
+      expect(recordsTop, greaterThan(statsBottom));
+      expect(bodyMapTitleTop, greaterThan(recordsTop));
+    });
+
+    testWidgets('rekorsuz oturumda Rekorlar bölümü çizilmez', (t) async {
+      await _pump(t);
+      expect(find.text('Rekorlar'), findsNothing);
+      expect(find.byKey(const Key('summary-records')), findsNothing);
+
+      await _pump(t, family: ThemeFamily.mono);
+      expect(find.text('REKORLAR'), findsNothing);
+    });
+
+    testWidgets('Mono temada başlık büyük harf, lb ve duration doğru biçimlenir', (t) async {
+      await _pump(
+        t,
+        family: ThemeFamily.mono,
+        units: WeightUnit.lb,
+        records: const [
+          RecordBreak(
+            exerciseId: 'bench',
+            setId: 's-1',
+            metric: RecordMetric.weight,
+            value: 61.2,
+            previous: 59,
+          ),
+          RecordBreak(
+            exerciseId: 'plank',
+            setId: 's-2',
+            metric: RecordMetric.duration,
+            value: 65,
+            previous: 45,
+          ),
+        ],
+      );
+      expect(find.text('REKORLAR'), findsOneWidget);
+      expect(find.text('Bench Press · 135 lb (önce 130 lb)'), findsOneWidget);
+      expect(find.text('Plank · 1:05 (önce 0:45)'), findsOneWidget);
+    });
+
+    testWidgets('rekorlu oturum dar ekranda ve büyük yazıda taşmaz', (t) async {
+      await _pump(t, records: twoRecords, textScale: 2, size: const Size(320, 640));
+      expect(t.takeException(), isNull);
+    });
   });
 }

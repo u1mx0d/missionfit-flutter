@@ -2,9 +2,19 @@
 library;
 
 import 'active_workout.dart';
+import 'format.dart';
+import 'units.dart';
 import 'weight_step.dart';
 
 enum RecordMetric { reps, duration, weight }
+
+/// Rekor değerini kullanıcı biriminde biçimler (`12 tekrar`, `1:05`, `62,5 kg`).
+String recordValueText(RecordMetric m, double value, String equipment, WeightUnit unit) =>
+    switch (m) {
+      RecordMetric.reps => '${value.round()} tekrar',
+      RecordMetric.duration => formatSeconds(value.round()),
+      RecordMetric.weight => '${formatAmount(shownWeight(value, equipment, unit))} ${unit.name}',
+    };
 
 RecordMetric recordMetricFor(String tracking, String equipment) {
   if (tracksWeight(tracking, equipment)) return RecordMetric.weight;

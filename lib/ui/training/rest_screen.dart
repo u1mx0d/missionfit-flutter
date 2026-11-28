@@ -14,7 +14,6 @@ import '../../domain/format.dart';
 import '../../domain/records.dart';
 import '../../domain/turkish_text.dart';
 import '../../domain/units.dart';
-import '../../domain/weight_step.dart';
 import '../components/dot_grid.dart';
 import '../theme/mf_theme.dart';
 
@@ -525,11 +524,7 @@ class _RecordBannerState extends ConsumerState<_RecordBanner> with SingleTickerP
         info?.equipment ??
         w?.plan.where((p) => p.exerciseId == r.exerciseId).firstOrNull?.equipment ??
         'barbell';
-    final valueText = switch (r.metric) {
-      RecordMetric.reps => '${r.value.round()} tekrar',
-      RecordMetric.duration => formatSeconds(r.value.round()),
-      RecordMetric.weight => '${formatAmount(shownWeight(r.value, equipment, unit))} ${unit.name}',
-    };
+    final valueText = recordValueText(r.metric, r.value, equipment, unit);
     final label = 'YENİ REKOR · ${info?.nameTr ?? '…'} $valueText';
 
     return AnimatedBuilder(

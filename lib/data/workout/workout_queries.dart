@@ -5,6 +5,7 @@ import '../../domain/body_map.dart';
 import '../../domain/motivation.dart';
 import '../../domain/muscle_coverage.dart';
 import '../../domain/progression.dart';
+import '../../domain/records.dart';
 import '../../domain/turkish_text.dart';
 import '../../domain/week.dart';
 import '../../domain/workout_summary.dart';
@@ -589,6 +590,35 @@ class WorkoutQueries {
               ..orderBy([OrderingTerm.asc(s.startedAt), OrderingTerm.asc(t.setIndex)]))
             .get();
     return [for (final r in rows) _logged(r.readTable(t))];
+  }
+
+  /// Kaydedilmiş bir oturumda kırılan kişisel rekorlar (`exerciseOrder` sırasıyla).
+  Future<List<RecordBreak>> sessionRecordBreaks(String sessionId) async {
+    final session = await (_db.select(
+      _db.workoutSessions,
+    )..where((r) => r.id.equals(sessionId))).getSingleOrNull();
+    if (session == null) return const [];
+    final rows =
+        await (_db.select(_db.sessionSets)
+              ..where((r) => r.sessionId.equals(sessionId))
+              ..orderBy([
+                (r) => OrderingTerm.asc(r.exerciseOrder),
+                (r) => OrderingTerm.asc(r.setIndex),
+              ]))
+            .get();
+    if (rows.isEmpty) return const [];
+    final sets = [for (final r in rows) _logged(r)];
+    final ids = {for (final s in sets) s.exerciseId};
+    final catalog = await exercisesByIds(ids);
+    final history = <String, List<LoggedSet>>{};
+    final metrics = <String, RecordMetric>{};
+    for (final id in ids) {
+      final ex = catalog[id];
+      if (ex == null) continue;
+      metrics[id] = recordMetricFor(ex.tracking, ex.equipment);
+      history[id] = await exerciseSets(session.userId, id, excludingSessionId: sessionId);
+    }
+    return sessionRecords(sessionSets: sets, historyByExercise: history, metricByExercise: metrics);
   }
 
   /// Dinlenme satırı için ham bilgiler. Sayılan oturumlar `_counted` (tamamlanan + süren).

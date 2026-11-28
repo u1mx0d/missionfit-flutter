@@ -5,6 +5,7 @@ import 'package:missionfit/data/db/database.dart' hide ExerciseMuscle;
 import 'package:missionfit/data/workout/workout_queries.dart';
 import 'package:missionfit/domain/body_map.dart';
 import 'package:missionfit/domain/muscle_coverage.dart';
+import 'package:missionfit/domain/records.dart';
 import 'package:missionfit/domain/week.dart';
 
 const uid = 'u1';
@@ -611,5 +612,41 @@ void main() {
       ))!;
       expect(facts.consecutiveWeeks, 2);
     });
+
+    test(
+      'sessionRecordBreaks: tamamlanan geçmişle hesaplar, kendi oturumunu ve aktifi hariç tutar',
+      () async {
+        await session('s1', '2026-11-10', 'completed');
+        await set('s1', 'bench', 0, 1, reps: 8, kg: 60);
+        await set('s1', 'dips', 1, 1, reps: 10, kg: null);
+        // Süren ve terk edilen oturumlar geçmişe girmez.
+        await session('s_act', '2026-11-12', 'active');
+        await set('s_act', 'bench', 0, 1, reps: 8, kg: 100);
+        await session('s_ab', '2026-11-13', 'abandoned');
+        await set('s_ab', 'dips', 0, 1, reps: 30, kg: null);
+
+        await session('s2', '2026-11-18', 'completed');
+        await set('s2', 'bench', 0, 1, reps: 8, kg: 62.5);
+        await set('s2', 'bench', 0, 2, reps: 5, kg: 65);
+        await set('s2', 'dips', 1, 1, reps: 12, kg: null);
+        // İlk kez yapılan hareket rekor sayılmaz.
+        await set('s2', 'squat', 2, 1, reps: 5, kg: 80);
+
+        final recs = await q.sessionRecordBreaks('s2');
+        expect(recs, hasLength(2));
+        expect(recs[0].exerciseId, 'bench');
+        expect(recs[0].metric, RecordMetric.weight);
+        expect(recs[0].value, 65);
+        expect(recs[0].previous, 60);
+        expect(recs[1].exerciseId, 'dips');
+        expect(recs[1].metric, RecordMetric.reps);
+        expect(recs[1].value, 12);
+        expect(recs[1].previous, 10);
+
+        // Geçmişi olmayan ilk oturumda rekor dönmez; bilinmeyen oturum da boş döner.
+        expect(await q.sessionRecordBreaks('s1'), isEmpty);
+        expect(await q.sessionRecordBreaks('yok'), isEmpty);
+      },
+    );
   });
 }
