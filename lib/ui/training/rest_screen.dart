@@ -110,8 +110,10 @@ class RestScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 16),
                         const _NextCard(),
-                        // 2b: "geçen hafta şöyleydin" motivasyon satırının yeri (şimdilik boş).
-                        const SizedBox(key: Key('rest-motivation'), height: 56),
+                        _MotivationLine(
+                          key: const Key('rest-motivation'),
+                          exerciseId: rest.exerciseId,
+                        ),
                         Center(
                           child: TextButton.icon(
                             onPressed: onEditLast,
@@ -577,6 +579,91 @@ class _RecordBannerState extends ConsumerState<_RecordBanner> with SingleTickerP
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Dinlenme ekranında egzersiz için tek olumlu motivasyon satırı (dinlenme boyunca sabit).
+class _MotivationLine extends ConsumerStatefulWidget {
+  const _MotivationLine({required this.exerciseId, super.key});
+
+  final String exerciseId;
+
+  @override
+  ConsumerState<_MotivationLine> createState() => _MotivationLineState();
+}
+
+class _MotivationLineState extends ConsumerState<_MotivationLine> {
+  String? _line;
+  int _loadId = 0;
+  ProviderSubscription<AsyncValue<String?>>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_MotivationLine old) {
+    super.didUpdateWidget(old);
+    if (old.exerciseId != widget.exerciseId) {
+      _line = null;
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _sub?.close();
+    _sub = null;
+    super.dispose();
+  }
+
+  void _load() {
+    final loadId = ++_loadId;
+    _sub?.close();
+    // autoDispose sağlayıcı okuma bitene dek kapanmasın diye geçici dinleyici tutulur.
+    final sub = ref.listenManual(motivationLineProvider(widget.exerciseId), (_, _) {});
+    _sub = sub;
+    unawaited(_fetch(loadId, widget.exerciseId, sub));
+  }
+
+  Future<void> _fetch(
+    int loadId,
+    String exerciseId,
+    ProviderSubscription<AsyncValue<String?>> sub,
+  ) async {
+    try {
+      final line = await ref.read(motivationLineProvider(exerciseId).future);
+      if (!mounted || loadId != _loadId) return;
+      setState(() => _line = line);
+    } catch (_) {
+      if (!mounted || loadId != _loadId) return;
+      setState(() => _line = null);
+    } finally {
+      sub.close();
+      if (identical(_sub, sub)) _sub = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mf(context);
+    final line = _line;
+    return SizedBox(
+      height: 56,
+      child: line == null || line.isEmpty
+          ? null
+          : Center(
+              child: Text(
+                line,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontFamily: t.bodyFont, color: t.textMuted, fontSize: 14),
+              ),
+            ),
     );
   }
 }

@@ -13,9 +13,11 @@ import 'package:missionfit/app/screen_awake.dart';
 import 'package:missionfit/app/today_provider.dart';
 import 'package:missionfit/app/workout_providers.dart';
 import 'package:missionfit/domain/active_workout.dart';
+import 'package:missionfit/domain/motivation.dart';
 import 'package:missionfit/domain/muscle_coverage.dart';
 import 'package:missionfit/domain/progression.dart';
 import 'package:missionfit/domain/records.dart';
+import 'package:missionfit/domain/week.dart';
 import 'package:missionfit/ui/theme/accents.dart';
 import 'package:missionfit/ui/theme/app_theme.dart';
 import 'package:missionfit/ui/theme/mf_theme.dart';
@@ -147,6 +149,15 @@ class _FakeQueries extends Fake implements WorkoutQueries {
     String exerciseId, {
     String? excludingSessionId,
   }) async => const [];
+
+  @override
+  Future<MotivationFacts?> motivationFacts({
+    required String userId,
+    required String exerciseId,
+    required WeekWindow thisWeek,
+    required WeekWindow lastWeek,
+    required List<String> goalMoves,
+  }) async => null;
 }
 
 class _FakeAwake implements ScreenAwake {
@@ -209,6 +220,7 @@ Future<_Ctx> _pump(
   Brightness brightness = Brightness.dark,
   double textScale = 1,
   Map<String, ExerciseHistory> histories = const {},
+  FutureOr<String?> Function(String exerciseId)? motivation,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -262,6 +274,7 @@ Future<_Ctx> _pump(
       clockProvider.overrideWithValue(() => clock[0]),
       notificationServiceProvider.overrideWithValue(notifications),
       restActionsProvider.overrideWithValue(actions.stream),
+      if (motivation != null) motivationLineProvider.overrideWith((_, id) => motivation(id)),
     ],
   );
   addTearDown(c.dispose);
@@ -701,6 +714,74 @@ void main() {
 
       expect(find.byKey(const Key('rest-record')), findsOneWidget);
       expect(_text('YENİ REKOR · Bench Press 65 kg'), findsOneWidget);
+    });
+  });
+
+  group('Motivasyon satırı', () {
+    testWidgets('sağlayıcı metin dönerse görünür', (t) async {
+      const line = 'Dips: bu hafta 27 tekrar, geçen hafta 24.';
+      final ctx = await _pump(t, motivation: (_) async => line);
+      await _startRest(t, ctx, 60, 'dips');
+      await t.pump();
+
+      final moti = find.byKey(const Key('rest-motivation'));
+      expect(moti, findsOneWidget);
+      expect(t.getSize(moti).height, 56);
+      expect(find.descendant(of: moti, matching: find.text(line)), findsOneWidget);
+      final text = t.widget<Text>(find.descendant(of: moti, matching: find.byType(Text)));
+      final theme = MfTheme.build(ThemeFamily.canli, Brightness.dark, AccentColor.yesil);
+      expect(text.style?.color, theme.textMuted);
+      expect(text.style?.fontSize, 14);
+      expect(text.maxLines, 2);
+      expect(text.textAlign, TextAlign.center);
+      expect(text.overflow, TextOverflow.ellipsis);
+    });
+
+    testWidgets('sağlayıcı null dönerse rest-motivation var, metin yok', (t) async {
+      final ctx = await _pump(t, motivation: (_) async => null);
+      await _startRest(t, ctx, 60, 'dips');
+      await t.pump();
+
+      final moti = find.byKey(const Key('rest-motivation'));
+      expect(moti, findsOneWidget);
+      expect(t.getSize(moti).height, 56);
+      expect(find.descendant(of: moti, matching: find.byType(Text)), findsNothing);
+    });
+
+    testWidgets('sağlayıcı hata fırlatırsa hata yok, metin yok', (t) async {
+      final ctx = await _pump(t, motivation: (_) async => throw StateError('okuma hatası'));
+      await _startRest(t, ctx, 60, 'dips');
+      await t.pump();
+
+      expect(t.takeException(), isNull);
+      final moti = find.byKey(const Key('rest-motivation'));
+      expect(moti, findsOneWidget);
+      expect(t.getSize(moti).height, 56);
+      expect(find.descendant(of: moti, matching: find.byType(Text)), findsNothing);
+    });
+
+    testWidgets('aynı dinlenmede tek kez okunur; hareket değişince yenilenir', (t) async {
+      final asked = <String>[];
+      final ctx = await _pump(
+        t,
+        motivation: (id) async {
+          asked.add(id);
+          return id == 'dips' ? 'Dips: bu hafta 27 tekrar, geçen hafta 24.' : null;
+        },
+      );
+      await _startRest(t, ctx, 90, 'bench');
+      await t.pump();
+      expect(asked, ['bench']);
+
+      await t.tap(_text('+15 sn'));
+      await t.pump();
+      await t.pump();
+      expect(asked, ['bench']);
+
+      await _startRest(t, ctx, 60, 'dips');
+      await t.pump();
+      expect(asked, ['bench', 'dips']);
+      expect(_text('Dips: bu hafta 27 tekrar, geçen hafta 24.'), findsOneWidget);
     });
   });
 }
