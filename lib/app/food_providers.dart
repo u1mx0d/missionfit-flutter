@@ -58,6 +58,21 @@ final weekKcalProvider = StreamProvider.autoDispose.family<Map<LocalDate, double
   return ref.watch(foodQueriesProvider).watchKcalByDay(userId, weekStart, addDays(weekStart, 6));
 });
 
+/// `monthStart` tarihinin bulunduğu aydaki (`[1, aySonu]`) günlerin toplam kalorileri.
+final monthKcalProvider = FutureProvider.autoDispose.family<Map<LocalDate, double>, LocalDate>((
+  ref,
+  monthStart,
+) async {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return const {};
+  final year = int.parse(monthStart.substring(0, 4));
+  final month = int.parse(monthStart.substring(5, 7));
+  final from = formatLocalDate(year, month, 1);
+  final lastDay = DateTime.utc(year, month + 1, 0).day;
+  final to = formatLocalDate(year, month, lastDay);
+  return ref.watch(foodQueriesProvider).kcalByDay(userId, from, to);
+});
+
 /// Son 30 günde yenilen yemekler (tekil, en son yenen üstte). Yazımlardan sonra yenilenir.
 final recentFoodsProvider = FutureProvider<List<RecentFood>>((ref) {
   final userId = ref.watch(signedInUserIdProvider);

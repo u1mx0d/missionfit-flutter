@@ -12,6 +12,7 @@ import '../../domain/nutrition.dart';
 import '../../domain/week.dart';
 import '../components/dot_grid.dart';
 import 'add_food_sheet.dart';
+import 'calendar_sheet.dart';
 import 'calorie_summary.dart';
 import 'date_strip.dart';
 import 'food_amount_screen.dart';
@@ -192,7 +193,7 @@ class CaloriesScreen extends ConsumerWidget {
                   weekStartsOn: weekStartsOn,
                   target: target,
                   onSelectDate: (d) => ref.read(selectedFoodDateProvider.notifier).select(d),
-                  onShowCalendar: showCalendar,
+                  onShowCalendar: showCalendar ?? () => unawaited(showCalendarSheet(context)),
                 ),
                 const SizedBox(height: 16),
                 Padding(
