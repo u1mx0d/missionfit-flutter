@@ -412,10 +412,30 @@ class _MealBlock extends StatelessWidget {
               excludeSemantics: true,
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 2),
-                child: Text(
-                  'P $p · K $c · Y $f g',
+                // Harfler üstteki makro sütunlarının renginde: hangisinin hangisi olduğu
+                // yeni başlayan için de hemen anlaşılsın.
+                child: Text.rich(
                   key: Key('meal-macros-${group.meal.name}'),
-                  style: TextStyle(color: t.textMuted, fontSize: 12, letterSpacing: 0.3),
+                  TextSpan(
+                    style: TextStyle(color: t.textMuted, fontSize: 12, letterSpacing: 0.3),
+                    children: [
+                      TextSpan(
+                        text: 'P ',
+                        style: TextStyle(color: t.macroProtein, fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(text: '$p · '),
+                      TextSpan(
+                        text: 'K ',
+                        style: TextStyle(color: t.macroCarb, fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(text: '$c · '),
+                      TextSpan(
+                        text: 'Y ',
+                        style: TextStyle(color: t.macroFat, fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(text: '$f g'),
+                    ],
+                  ),
                 ),
               ),
             );
