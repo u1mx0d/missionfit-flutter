@@ -109,3 +109,9 @@ Modüller aynı kalıyor:
 - Maket (spec `2026-11-28-maket-heykel-ve-dambil-design.md`, plan aynı tarih): Mono da heykel kullanıyor; nokta modeli `spike/mono-detay` dalında deney. Figür ekranın ~%55'i. Durunca 720×1440 keskin kare (`assets/body_map_hd`, Blender `--height 1440`). Renk "boyalı taş": vurgu taşın gölgesiyle çarpılır, griyle karışmaz; keskin kenar, hafif hare (kullanıcı `spike/renk` C seçeneğini seçti).
 - Dambıl/kettlebell ağırlığının altında "tek dambıl"/"tek kettlebell".
 - Sıradaki: kullanıcı 4 temada (Mono/Canlı × açık/koyu) bakıp geri bildirim verir; ardından Aşama 3 (Kalori + Görevler) beyin fırtınası.
+
+## 2026-11-28 akşam: Aşama 3 (Kalori) tasarlandı (KALDIĞIN YER)
+- **Aşama sırası değişti (kullanıcı):** 3 Kalori → 4 Görevler → 5 Akıllı içerik → 6 Rank. Kalori ve Görevler ayrı, ikisi de büyük ölçüde yenileniyor.
+- Spec `docs/superpowers/specs/2026-11-28-asama-3-kalori-design.md` (onaylı). Plan `docs/superpowers/plans/2026-11-28-asama-3-kalori.md` (9 görev; Antigravity yazar, Claude inceler).
+- İlke (kullanıcı): "İnsan uygulamaya grafik okumak için değil durumunu takip etmek için bakar"; ekranda tek grafik (akış sütunu).
+- Görev 2 sunucuya sütun ekliyor: `supabase db push` kullanıcı onayıyla, APK'dan önce.
