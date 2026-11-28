@@ -21,7 +21,7 @@ import 'meal_flow.dart';
 
 /// Kalori sekmesi ana ekranı: tarih şeridi, konuşan cümle, üç sütun özet,
 /// makro satırı ve akış grafiği / öğün blokları.
-class CaloriesScreen extends ConsumerWidget {
+class CaloriesScreen extends ConsumerStatefulWidget {
   const CaloriesScreen({
     super.key,
     this.showCalendar,
@@ -42,6 +42,20 @@ class CaloriesScreen extends ConsumerWidget {
   /// Hedef eksikliğinde Profil > Vücut ve hedef ekranına yönlendirme.
   final VoidCallback? onSetTarget;
 
+  @override
+  ConsumerState<CaloriesScreen> createState() => _CaloriesScreenState();
+}
+
+class _CaloriesScreenState extends ConsumerState<CaloriesScreen> {
+  final ScrollController _scrollController = ScrollController();
+  Meal? _selectedMeal;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   Future<FoodAmountResult?> _pushAmount(BuildContext context, FoodAmountArgs args) {
     final router = GoRouter.maybeOf(context);
     if (router != null) return router.push<FoodAmountResult>('/kalori/miktar', extra: args);
@@ -60,7 +74,7 @@ class CaloriesScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _openAdd(BuildContext context, WidgetRef ref, Meal meal) async {
+  Future<void> _openAdd(BuildContext context, Meal meal) async {
     final action = await showAddFoodSheet(context, meal: meal);
     if (action == null || !context.mounted) return;
     switch (action) {
@@ -107,7 +121,7 @@ class CaloriesScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _openEdit(BuildContext context, WidgetRef ref, LoggedFood entry) async {
+  Future<void> _openEdit(BuildContext context, LoggedFood entry) async {
     final result = await _pushAmount(context, FoodAmountArgs.edit(entry: entry));
     if (!context.mounted || result is! FoodAmountDeleted) return;
     final deleted = result.entry;
@@ -141,7 +155,11 @@ class CaloriesScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    ref.listen(selectedFoodDateProvider, (prev, next) {
+      if (prev != next && _selectedMeal != null) setState(() => _selectedMeal = null);
+    });
+
     final today = ref.watch(todayProvider);
     final selectedDate = ref.watch(selectedFoodDateProvider);
     final profile = ref.watch(profileProvider).value;
@@ -167,6 +185,7 @@ class CaloriesScreen extends ConsumerWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: ListView(
+              controller: _scrollController,
               padding: const EdgeInsets.fromLTRB(10, 12, 10, 24),
               children: [
                 DateStrip(
@@ -175,7 +194,8 @@ class CaloriesScreen extends ConsumerWidget {
                   weekStartsOn: weekStartsOn,
                   target: target,
                   onSelectDate: (d) => ref.read(selectedFoodDateProvider.notifier).select(d),
-                  onShowCalendar: showCalendar ?? () => unawaited(showCalendarSheet(context)),
+                  onShowCalendar:
+                      widget.showCalendar ?? () => unawaited(showCalendarSheet(context)),
                 ),
                 const SizedBox(height: 16),
                 Padding(
@@ -203,8 +223,8 @@ class CaloriesScreen extends ConsumerWidget {
                           hasEntries: foods.isNotEmpty,
                           showSentence: false,
                           onSetTarget: () {
-                            if (onSetTarget != null) {
-                              onSetTarget!();
+                            if (widget.onSetTarget != null) {
+                              widget.onSetTarget!();
                             } else {
                               GoRouter.maybeOf(context)?.push('/profil/vucut');
                             }
@@ -217,12 +237,17 @@ class CaloriesScreen extends ConsumerWidget {
                           consumedKcal: summary.totals.kcal,
                           minutesOfDay: today.minutes,
                           timeZone: timeZone,
-                          onAddMeal: (meal) => onAdd != null
-                              ? onAdd!(meal)
-                              : unawaited(_openAdd(context, ref, meal)),
-                          onEditEntry: (entry) => onEditEntry != null
-                              ? onEditEntry!(entry)
-                              : unawaited(_openEdit(context, ref, entry)),
+                          isToday: selectedDate == today.date,
+                          selectedMeal: _selectedMeal,
+                          onSelectMeal: (meal) => setState(() {
+                            _selectedMeal = _selectedMeal == meal ? null : meal;
+                          }),
+                          onAddMeal: (meal) => widget.onAdd != null
+                              ? widget.onAdd!(meal)
+                              : unawaited(_openAdd(context, meal)),
+                          onEditEntry: (entry) => widget.onEditEntry != null
+                              ? widget.onEditEntry!(entry)
+                              : unawaited(_openEdit(context, entry)),
                         ),
                       ],
                     ],

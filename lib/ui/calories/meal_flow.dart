@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/food_providers.dart';
@@ -11,6 +13,12 @@ import '../../domain/nutrition.dart';
 import '../components/dot_grid.dart';
 import '../theme/mf_theme.dart';
 
+/// Seçili dilimin nabız yarı süresi (tam tur 1,2 sn, `body_map.dart` ile aynı).
+const Duration _pulseHalf = Duration(milliseconds: 600);
+const double _minSliceHeight = 14.0;
+const double _sliceGap = 2.0;
+const double _columnWidth = 28.0;
+
 class _MealGroup {
   const _MealGroup({
     required this.meal,
@@ -20,29 +28,70 @@ class _MealGroup {
   });
 
   final Meal meal;
-  final DateTime firstLoggedAt;
+  final DateTime? firstLoggedAt;
   final double totalKcal;
   final List<LoggedFood> entries;
 }
 
-/// Akış sonundaki ekleme düğmesi etiketi.
-String nextMealAddLabel(Meal meal) => switch (meal) {
-  Meal.breakfast => '+ Kahvaltı ekle',
-  Meal.lunch => '+ Öğle yemeği ekle',
-  Meal.dinner => '+ Akşam yemeği ekle',
-  Meal.snack => '+ Ara öğün ekle',
-};
+typedef _FlowSlice = ({double top, double height});
 
-/// Saate göre önerilen öğünü, varsa sıradaki boş öğünü seçer.
-Meal nextMealToAdd(int minutesOfDay, Set<Meal> existingMeals) {
-  final suggested = suggestedMealFor(minutesOfDay);
-  if (!existingMeals.contains(suggested)) return suggested;
-  final start = Meal.values.indexOf(suggested);
-  for (var offset = 1; offset < Meal.values.length; offset++) {
-    final candidate = Meal.values[(start + offset) % Meal.values.length];
-    if (!existingMeals.contains(candidate)) return candidate;
+/// Sütundaki dört öğün diliminin dikey yerleşimi (boş öğün en az 14 px).
+List<_FlowSlice> _computeFlowSlices({
+  required List<double> mealKcals,
+  required double height,
+  required int? target,
+  required double consumedKcal,
+}) {
+  final count = mealKcals.length;
+  if (count == 0 || height <= 0) return const [];
+  final gapTotal = (count - 1) * _sliceGap;
+  final usableH = math.max(count * _minSliceHeight, height - gapTotal);
+  final validTarget = target != null && target > 0 ? target : null;
+  final hasTarget = validTarget != null;
+  final referenceTotal = hasTarget
+      ? math.max(validTarget.toDouble(), consumedKcal)
+      : (consumedKcal > 0 ? consumedKcal : 1.0);
+
+  final emptyCount = mealKcals.where((k) => k <= 0).length;
+  final poolForFilled = math.max(0.0, usableH - emptyCount * _minSliceHeight);
+  final filledTotalRatio = consumedKcal <= 0
+      ? 0.0
+      : (hasTarget ? (consumedKcal / referenceTotal).clamp(0.0, 1.0) : 1.0);
+  final targetFilledTotal = poolForFilled * filledTotalRatio;
+
+  final heights = List<double>.filled(count, _minSliceHeight);
+  if (consumedKcal > 0 && targetFilledTotal > 0) {
+    // Önce orantılı yükseklikler; en az _minSliceHeight kuralı toplamı aşarsa büyüklerden kısılır.
+    var clampedMinSum = 0.0;
+    var flexibleSum = 0.0;
+    final raw = List<double>.filled(count, 0);
+    for (var i = 0; i < count; i++) {
+      final k = mealKcals[i];
+      if (k <= 0) continue;
+      raw[i] = targetFilledTotal * (k / consumedKcal);
+      if (raw[i] <= _minSliceHeight) {
+        heights[i] = _minSliceHeight;
+        clampedMinSum += _minSliceHeight;
+      } else {
+        flexibleSum += raw[i];
+      }
+    }
+    final remainingBudget = math.max(0.0, targetFilledTotal - clampedMinSum);
+    final scale = flexibleSum > 0 ? math.min(1.0, remainingBudget / flexibleSum) : 1.0;
+    for (var i = 0; i < count; i++) {
+      if (mealKcals[i] > 0 && raw[i] > _minSliceHeight) {
+        heights[i] = math.max(_minSliceHeight, raw[i] * scale);
+      }
+    }
   }
-  return suggested;
+
+  final out = <_FlowSlice>[];
+  var y = 0.0;
+  for (var i = 0; i < count; i++) {
+    out.add((top: y, height: heights[i]));
+    y += heights[i] + _sliceGap;
+  }
+  return out;
 }
 
 /// Kaydın miktar etiketi (`80 g`, `2 adet`, `1 porsiyon`).
@@ -55,9 +104,9 @@ String formatEntryAmount(LoggedFood entry) {
   };
 }
 
-/// Günlük öğün akışı: solda orantılı dikey sütun (grafik), sağda ilk kayıt saatine göre
-/// sıralı öğün blokları, kalemler ve `+ <sıradaki öğün> ekle`.
-class MealFlow extends StatelessWidget {
+/// Günlük öğün akışı: solda dört öğün dilimli dikey sütun (grafik), sağda sabit sırayla
+/// dört öğün bloğu (kahvaltı, öğle, akşam, atıştırmalık), kalemler ve seçim vurgusu.
+class MealFlow extends StatefulWidget {
   const MealFlow({
     super.key,
     required this.foods,
@@ -65,6 +114,9 @@ class MealFlow extends StatelessWidget {
     required this.consumedKcal,
     required this.minutesOfDay,
     required this.timeZone,
+    this.isToday = true,
+    this.selectedMeal,
+    this.onSelectMeal,
     this.onAddMeal,
     this.onEditEntry,
   });
@@ -74,40 +126,89 @@ class MealFlow extends StatelessWidget {
   final double consumedKcal;
   final int minutesOfDay;
   final String timeZone;
+  final bool isToday;
+  final Meal? selectedMeal;
+  final ValueChanged<Meal>? onSelectMeal;
   final ValueChanged<Meal>? onAddMeal;
   final ValueChanged<LoggedFood>? onEditEntry;
 
-  List<_MealGroup> _buildGroups() {
-    final byMeal = <Meal, List<LoggedFood>>{};
-    for (final f in foods) {
-      (byMeal[f.meal] ??= []).add(f);
+  @override
+  State<MealFlow> createState() => _MealFlowState();
+}
+
+class _MealFlowState extends State<MealFlow> {
+  Meal? _internalSelectedMeal;
+  final Map<Meal, GlobalKey> _blockKeys = {for (final m in Meal.values) m: GlobalKey()};
+
+  Meal? get _activeSelectedMeal =>
+      widget.onSelectMeal != null ? widget.selectedMeal : _internalSelectedMeal;
+
+  @override
+  void didUpdateWidget(MealFlow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onSelectMeal != null &&
+        widget.selectedMeal != oldWidget.selectedMeal &&
+        widget.selectedMeal != null) {
+      _scrollToMeal(widget.selectedMeal!);
     }
-    final groups = <_MealGroup>[];
-    for (final e in byMeal.entries) {
-      final sorted = [...e.value]..sort((a, b) => a.loggedAt.compareTo(b.loggedAt));
-      groups.add(
-        _MealGroup(
-          meal: e.key,
-          firstLoggedAt: sorted.first.loggedAt,
-          totalKcal: sorted.fold<double>(0, (s, x) => s + x.kcal),
-          entries: sorted,
+  }
+
+  void _handleSelectMeal(Meal meal) {
+    if (widget.onSelectMeal != null) {
+      widget.onSelectMeal!(meal);
+      return;
+    }
+    final next = _internalSelectedMeal == meal ? null : meal;
+    setState(() => _internalSelectedMeal = next);
+    if (next != null) _scrollToMeal(next);
+  }
+
+  void _scrollToMeal(Meal meal) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _blockKeys[meal]?.currentContext;
+      if (ctx == null || Scrollable.maybeOf(ctx) == null) return;
+      final reduceMotion = MediaQuery.maybeDisableAnimationsOf(ctx) ?? false;
+      unawaited(
+        Scrollable.ensureVisible(
+          ctx,
+          duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          alignment: 0.15,
         ),
       );
-    }
-    groups.sort((a, b) {
-      final byTime = a.firstLoggedAt.compareTo(b.firstLoggedAt);
-      return byTime != 0 ? byTime : a.meal.index.compareTo(b.meal.index);
     });
-    return groups;
+  }
+
+  List<_MealGroup> _buildGroups() {
+    final byMeal = <Meal, List<LoggedFood>>{};
+    for (final f in widget.foods) {
+      (byMeal[f.meal] ??= []).add(f);
+    }
+    return [
+      for (final meal in Meal.values)
+        if (byMeal[meal] case final entries? when entries.isNotEmpty)
+          () {
+            final sorted = [...entries]..sort((a, b) => a.loggedAt.compareTo(b.loggedAt));
+            return _MealGroup(
+              meal: meal,
+              firstLoggedAt: sorted.first.loggedAt,
+              totalKcal: sorted.fold<double>(0, (s, x) => s + x.kcal),
+              entries: sorted,
+            );
+          }()
+        else
+          _MealGroup(meal: meal, firstLoggedAt: null, totalKcal: 0, entries: const []),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final t = mf(context);
     final groups = _buildGroups();
-    final existingMeals = {for (final g in groups) g.meal};
-    final nextMeal = nextMealToAdd(minutesOfDay, existingMeals);
-    final validTarget = target != null && target! > 0 ? target! : null;
+    final validTarget = widget.target != null && widget.target! > 0 ? widget.target! : null;
+    final currentMeal = widget.isToday ? suggestedMealFor(widget.minutesOfDay) : null;
+    final selectedMeal = _activeSelectedMeal;
 
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 160),
@@ -115,26 +216,32 @@ class MealFlow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _FlowColumn(groups: groups, target: validTarget, consumedKcal: consumedKcal),
-            const SizedBox(width: 14),
+            _FlowColumn(
+              groups: groups,
+              target: validTarget,
+              consumedKcal: widget.consumedKcal,
+              currentMeal: currentMeal,
+              selectedMeal: selectedMeal,
+              onSelectMeal: _handleSelectMeal,
+            ),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (var i = 0; i < groups.length; i++) ...[
                     _MealBlock(
+                      key: _blockKeys[groups[i].meal],
                       group: groups[i],
-                      timeZone: timeZone,
-                      onAdd: () => onAddMeal?.call(groups[i].meal),
-                      onEditEntry: onEditEntry,
+                      timeZone: widget.timeZone,
+                      isCurrent: currentMeal == groups[i].meal,
+                      isSelected: selectedMeal == groups[i].meal,
+                      onSelect: () => _handleSelectMeal(groups[i].meal),
+                      onAdd: () => widget.onAddMeal?.call(groups[i].meal),
+                      onEditEntry: widget.onEditEntry,
                     ),
-                    if (i < groups.length - 1) const SizedBox(height: 12),
+                    if (i < groups.length - 1) const SizedBox(height: 10),
                   ],
-                  if (groups.isNotEmpty) const SizedBox(height: 12),
-                  _AddNextMealButton(
-                    label: nextMealAddLabel(nextMeal),
-                    onTap: () => onAddMeal?.call(nextMeal),
-                  ),
                   if (validTarget != null) ...[
                     const SizedBox(height: 10),
                     Text(
@@ -153,12 +260,51 @@ class MealFlow extends StatelessWidget {
   }
 }
 
-class _FlowColumn extends StatelessWidget {
-  const _FlowColumn({required this.groups, required this.target, required this.consumedKcal});
+class _FlowColumn extends StatefulWidget {
+  const _FlowColumn({
+    required this.groups,
+    required this.target,
+    required this.consumedKcal,
+    required this.currentMeal,
+    required this.selectedMeal,
+    required this.onSelectMeal,
+  });
 
   final List<_MealGroup> groups;
   final int? target;
   final double consumedKcal;
+  final Meal? currentMeal;
+  final Meal? selectedMeal;
+  final ValueChanged<Meal> onSelectMeal;
+
+  @override
+  State<_FlowColumn> createState() => _FlowColumnState();
+}
+
+class _FlowColumnState extends State<_FlowColumn> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: _pulseHalf,
+    value: 1,
+  );
+
+  bool get _reduceMotion => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  void _syncPulse({required bool active}) {
+    if (active && !_reduceMotion) {
+      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
+    } else if (_pulse.isAnimating || _pulse.value != 1) {
+      _pulse
+        ..stop()
+        ..value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -173,52 +319,204 @@ class _FlowColumn extends StatelessWidget {
           ]
         : [t.accent, Color.lerp(t.accent, t.text, 0.35)!, t.macroProtein, t.macroCarb];
 
-    final sliceKcal = [for (final g in groups) g.totalKcal > 0 ? g.totalKcal : 0.0];
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 300);
+    _syncPulse(active: widget.selectedMeal != null);
 
-    return TweenAnimationBuilder<double>(
-      key: const Key('meal-flow-column'),
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: duration,
-      curve: Curves.easeOutCubic,
-      builder: (context, progress, _) => SizedBox(
-        width: 22,
-        child: CustomPaint(
-          painter: _FlowColumnPainter(
-            sliceKcal: sliceKcal,
-            consumedKcal: consumedKcal,
-            target: target,
-            progress: progress,
-            trackColor: t.surfaceMuted,
-            accentColor: t.accent,
-            targetTickColor: t.accent,
-            sliceColors: palette,
-          ),
+    final mealKcals = [for (final g in widget.groups) g.totalKcal > 0 ? g.totalKcal : 0.0];
+    final duration = _reduceMotion ? Duration.zero : const Duration(milliseconds: 300);
+
+    return Semantics(
+      label: 'Öğün akışı grafiği',
+      image: true,
+      excludeSemantics: true,
+      child: SizedBox(
+        width: _columnWidth,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            TweenAnimationBuilder<double>(
+              key: const Key('meal-flow-column'),
+              tween: Tween<double>(begin: 0, end: 1),
+              duration: duration,
+              curve: Curves.easeOutCubic,
+              builder: (context, progress, _) => CustomPaint(
+                painter: _FlowColumnPainter(
+                  mealKcals: mealKcals,
+                  consumedKcal: widget.consumedKcal,
+                  target: widget.target,
+                  progress: progress,
+                  currentMeal: widget.currentMeal,
+                  selectedMeal: widget.selectedMeal,
+                  pulse: _pulse,
+                  trackColor: t.surfaceMuted,
+                  emptySliceColor: t.textMuted.withValues(alpha: 0.28),
+                  accentColor: t.accent,
+                  targetTickColor: t.accent,
+                  sliceColors: palette,
+                ),
+              ),
+            ),
+            _SliceHitBox(
+              mealKcals: mealKcals,
+              target: widget.target,
+              consumedKcal: widget.consumedKcal,
+              children: [
+                for (final g in widget.groups)
+                  GestureDetector(
+                    key: Key('meal-slice-${g.meal.name}'),
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: () => widget.onSelectMeal(g.meal),
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
+class _SliceHitBox extends MultiChildRenderObjectWidget {
+  const _SliceHitBox({
+    required this.mealKcals,
+    required this.target,
+    required this.consumedKcal,
+    required super.children,
+  });
+
+  final List<double> mealKcals;
+  final int? target;
+  final double consumedKcal;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSliceHitBox(mealKcals: mealKcals, target: target, consumedKcal: consumedKcal);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSliceHitBox renderObject) {
+    renderObject.update(mealKcals: mealKcals, target: target, consumedKcal: consumedKcal);
+  }
+}
+
+class _SliceParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderSliceHitBox extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _SliceParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _SliceParentData> {
+  _RenderSliceHitBox({
+    required List<double> mealKcals,
+    required int? target,
+    required double consumedKcal,
+  }) : _mealKcals = mealKcals, // ignore: prefer_initializing_formals
+       _target = target, // ignore: prefer_initializing_formals
+       _consumedKcal = consumedKcal; // ignore: prefer_initializing_formals
+
+  List<double> _mealKcals;
+  int? _target;
+  double _consumedKcal;
+
+  void update({
+    required List<double> mealKcals,
+    required int? target,
+    required double consumedKcal,
+  }) {
+    var same =
+        _target == target && _consumedKcal == consumedKcal && _mealKcals.length == mealKcals.length;
+    if (same) {
+      for (var i = 0; i < mealKcals.length; i++) {
+        if (_mealKcals[i] != mealKcals[i]) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if (same) return;
+    _mealKcals = mealKcals;
+    _target = target;
+    _consumedKcal = consumedKcal;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _SliceParentData) {
+      child.parentData = _SliceParentData();
+    }
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => _columnWidth;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => _columnWidth;
+
+  @override
+  double computeMinIntrinsicHeight(double width) => 0.0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => 0.0;
+
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+    final slices = _computeFlowSlices(
+      mealKcals: _mealKcals,
+      height: size.height,
+      target: _target,
+      consumedKcal: _consumedKcal,
+    );
+    var child = firstChild;
+    var i = 0;
+    while (child != null && i < slices.length) {
+      final s = slices[i];
+      child.layout(
+        BoxConstraints.tightFor(width: size.width, height: s.height),
+        parentUsesSize: false,
+      );
+      (child.parentData! as _SliceParentData).offset = Offset(0, s.top);
+      child = childAfter(child);
+      i++;
+    }
+    while (child != null) {
+      child.layout(BoxConstraints.tight(Size.zero));
+      child = childAfter(child);
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) => defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}
+
 class _FlowColumnPainter extends CustomPainter {
-  const _FlowColumnPainter({
-    required this.sliceKcal,
+  _FlowColumnPainter({
+    required this.mealKcals,
     required this.consumedKcal,
     required this.target,
     required this.progress,
+    required this.currentMeal,
+    required this.selectedMeal,
+    required this.pulse,
     required this.trackColor,
+    required this.emptySliceColor,
     required this.accentColor,
     required this.targetTickColor,
     required this.sliceColors,
-  });
+  }) : super(repaint: pulse);
 
-  final List<double> sliceKcal;
+  final List<double> mealKcals;
   final double consumedKcal;
   final int? target;
   final double progress;
+  final Meal? currentMeal;
+  final Meal? selectedMeal;
+  final Animation<double> pulse;
   final Color trackColor;
+  final Color emptySliceColor;
   final Color accentColor;
   final Color targetTickColor;
   final List<Color> sliceColors;
@@ -240,69 +538,105 @@ class _FlowColumnPainter extends CustomPainter {
     final validTarget = target;
     final hasTarget = validTarget != null && validTarget > 0;
     final isOver = hasTarget && consumedKcal > validTarget;
-    final referenceTotal = hasTarget
-        ? math.max(validTarget.toDouble(), consumedKcal)
-        : (consumedKcal > 0 ? consumedKcal : 1.0);
+    final slices = _computeFlowSlices(
+      mealKcals: mealKcals,
+      height: size.height,
+      target: target,
+      consumedKcal: consumedKcal,
+    );
 
-    // Hedef çizgisi konumu (aşımda hedef seviyesini gösterir; normalde sütunun dibidir).
+    // Hedef çizgisi konumu (aşımda hedefi aşan dilimin içindeki noktayı gösterir).
     double? targetY;
     if (hasTarget) {
       if (isOver) {
-        final rawY = size.height * (validTarget / referenceTotal);
-        targetY = math.min(rawY, size.height - 6);
+        var cum = 0.0;
+        double? overY;
+        for (var i = 0; i < slices.length; i++) {
+          final k = mealKcals[i];
+          if (k <= 0) continue;
+          if (cum + k >= validTarget) {
+            final frac = ((validTarget - cum) / k).clamp(0.0, 1.0);
+            overY = slices[i].top + slices[i].height * frac;
+            break;
+          }
+          cum += k;
+        }
+        targetY = math.min(overY ?? (size.height - 6), size.height - 6);
       } else {
         targetY = size.height - 1;
       }
     }
 
-    if (consumedKcal > 0 && sliceKcal.isNotEmpty) {
-      canvas.save();
-      canvas.clipRRect(barRect);
+    canvas.save();
+    canvas.clipRRect(barRect);
 
-      var y = 0.0;
-      final totalBarLimit = targetY != null && isOver
-          ? size.height
-          : (hasTarget ? size.height * (consumedKcal / validTarget) : size.height);
-      final animatedLimit = totalBarLimit * progress;
+    var totalFilledH = 0.0;
+    for (var i = 0; i < slices.length; i++) {
+      if (mealKcals[i] > 0) totalFilledH += slices[i].height;
+    }
+    var filledBudget = totalFilledH * progress;
 
-      for (var i = 0; i < sliceKcal.length; i++) {
-        final kcal = sliceKcal[i];
-        if (kcal <= 0) continue;
-        final rawSliceH = size.height * (kcal / referenceTotal) * progress;
-        final sliceEnd = math.min(y + rawSliceH, animatedLimit);
-        if (sliceEnd <= y) break;
+    for (var i = 0; i < slices.length; i++) {
+      final meal = Meal.values[i];
+      final slice = slices[i];
+      final kcal = mealKcals[i];
+      final isCurrent = currentMeal == meal;
+      final isSelected = selectedMeal == meal;
+      final hasCurrent = currentMeal != null;
+      final baseColor = sliceColors[i % sliceColors.length];
 
-        final color = sliceColors[i % sliceColors.length];
-        if (isOver && targetY != null && sliceEnd > targetY) {
-          if (y < targetY) {
+      final Color sliceColor;
+      if (isSelected) {
+        sliceColor = accentColor.withValues(alpha: 0.4 + 0.6 * pulse.value);
+      } else if (kcal <= 0) {
+        sliceColor = isCurrent
+            ? baseColor
+            : emptySliceColor.withValues(alpha: hasCurrent ? 0.55 : 1.0);
+      } else {
+        sliceColor = hasCurrent && !isCurrent ? baseColor.withValues(alpha: 0.45) : baseColor;
+      }
+
+      if (kcal <= 0) {
+        canvas.drawRect(
+          Rect.fromLTWH(barLeft, slice.top, barWidth, slice.height),
+          Paint()..color = sliceColor,
+        );
+        continue;
+      }
+
+      final drawH = math.min(slice.height, filledBudget);
+      filledBudget = math.max(0.0, filledBudget - drawH);
+
+      if (drawH > 0) {
+        final drawEnd = slice.top + drawH;
+        if (!isSelected && isOver && targetY != null && drawEnd > targetY) {
+          if (slice.top < targetY) {
             canvas.drawRect(
-              Rect.fromLTRB(barLeft, y, barLeft + barWidth, targetY),
-              Paint()..color = color,
+              Rect.fromLTRB(barLeft, slice.top, barLeft + barWidth, targetY),
+              Paint()..color = sliceColor,
             );
           }
-          final overStart = math.max(y, targetY);
+          final overStart = math.max(slice.top, targetY);
           canvas.drawRect(
-            Rect.fromLTRB(barLeft, overStart, barLeft + barWidth, sliceEnd),
+            Rect.fromLTRB(barLeft, overStart, barLeft + barWidth, drawEnd),
             Paint()..color = accentColor,
           );
         } else {
           canvas.drawRect(
-            Rect.fromLTRB(barLeft, y, barLeft + barWidth, sliceEnd),
-            Paint()..color = color,
+            Rect.fromLTRB(barLeft, slice.top, barLeft + barWidth, drawEnd),
+            Paint()..color = sliceColor,
           );
         }
-        y = sliceEnd;
       }
 
-      if (isOver && targetY != null && y > targetY) {
-        // Küçük aşım bile net görünsün diye taşan kısmı vurgula.
+      if (isSelected && drawH < slice.height) {
         canvas.drawRect(
-          Rect.fromLTRB(barLeft, targetY, barLeft + barWidth, y),
-          Paint()..color = accentColor,
+          Rect.fromLTRB(barLeft, slice.top + drawH, barLeft + barWidth, slice.top + slice.height),
+          Paint()..color = sliceColor.withValues(alpha: 0.35),
         );
       }
-      canvas.restore();
     }
+    canvas.restore();
 
     if (targetY != null) {
       canvas.drawRect(
@@ -317,14 +651,22 @@ class _FlowColumnPainter extends CustomPainter {
     if (old.consumedKcal != consumedKcal ||
         old.target != target ||
         old.progress != progress ||
+        old.currentMeal != currentMeal ||
+        old.selectedMeal != selectedMeal ||
+        old.pulse != pulse ||
         old.trackColor != trackColor ||
+        old.emptySliceColor != emptySliceColor ||
         old.accentColor != accentColor ||
         old.targetTickColor != targetTickColor ||
-        old.sliceKcal.length != sliceKcal.length) {
+        old.mealKcals.length != mealKcals.length ||
+        old.sliceColors.length != sliceColors.length) {
       return true;
     }
-    for (var i = 0; i < sliceKcal.length; i++) {
-      if (old.sliceKcal[i] != sliceKcal[i]) return true;
+    for (var i = 0; i < mealKcals.length; i++) {
+      if (old.mealKcals[i] != mealKcals[i]) return true;
+    }
+    for (var i = 0; i < sliceColors.length; i++) {
+      if (old.sliceColors[i] != sliceColors[i]) return true;
     }
     return false;
   }
@@ -332,14 +674,188 @@ class _FlowColumnPainter extends CustomPainter {
 
 class _MealBlock extends StatelessWidget {
   const _MealBlock({
+    super.key,
     required this.group,
     required this.timeZone,
+    required this.isCurrent,
+    required this.isSelected,
+    required this.onSelect,
     required this.onAdd,
     required this.onEditEntry,
   });
 
   final _MealGroup group;
   final String timeZone;
+  final bool isCurrent;
+  final bool isSelected;
+  final VoidCallback onSelect;
+  final VoidCallback onAdd;
+  final ValueChanged<LoggedFood>? onEditEntry;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mf(context);
+    final meal = group.meal;
+    final mealName = mealLabels[meal] ?? meal.name;
+    final isEmpty = group.entries.isEmpty;
+
+    Widget content = isEmpty
+        ? _EmptyMealRow(
+            meal: meal,
+            mealName: mealName,
+            isCurrent: isCurrent,
+            isSelected: isSelected,
+            onSelect: onSelect,
+            onAdd: onAdd,
+          )
+        : _FilledMealContent(
+            group: group,
+            mealName: mealName,
+            timeZone: timeZone,
+            isCurrent: isCurrent,
+            isSelected: isSelected,
+            onSelect: onSelect,
+            onAdd: onAdd,
+            onEditEntry: onEditEntry,
+          );
+
+    if (isCurrent) {
+      content = Container(
+        key: Key('meal-current-${meal.name}'),
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: t.accent, width: 3)),
+        ),
+        padding: const EdgeInsets.only(left: 8),
+        child: content,
+      );
+    }
+
+    if (isSelected) {
+      content = Container(
+        key: Key('meal-selected-${meal.name}'),
+        decoration: BoxDecoration(
+          color: t.accent.withValues(alpha: 0.08),
+          border: Border.all(color: t.accent, width: 1.5),
+          borderRadius: BorderRadius.circular(t.radius * 0.65),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: content,
+      );
+    }
+
+    return KeyedSubtree(key: Key('meal-block-${meal.name}'), child: content);
+  }
+}
+
+class _EmptyMealRow extends StatelessWidget {
+  const _EmptyMealRow({
+    required this.meal,
+    required this.mealName,
+    required this.isCurrent,
+    required this.isSelected,
+    required this.onSelect,
+    required this.onAdd,
+  });
+
+  final Meal meal;
+  final String mealName;
+  final bool isCurrent;
+  final bool isSelected;
+  final VoidCallback onSelect;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mf(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            button: true,
+            selected: isSelected,
+            label: '$mealName, boş. Seçmek için dokun',
+            excludeSemantics: true,
+            child: InkWell(
+              key: Key('meal-header-${meal.name}'),
+              onTap: onSelect,
+              borderRadius: BorderRadius.circular(8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        mealName,
+                        style: TextStyle(
+                          color: isCurrent ? t.accent : t.textMuted,
+                          fontSize: 15,
+                          fontWeight: isCurrent || isSelected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        'boş',
+                        style: TextStyle(
+                          color: t.textMuted.withValues(alpha: isCurrent ? 0.85 : 0.7),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Semantics(
+          button: true,
+          label: '$mealName öğününe ekle',
+          excludeSemantics: true,
+          child: TextButton(
+            key: Key('meal-add-${meal.name}'),
+            onPressed: onAdd,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              backgroundColor: isSelected ? t.accent : Colors.transparent,
+              foregroundColor: isSelected ? t.onAccent : (isCurrent ? t.accent : t.textMuted),
+              side: isSelected
+                  ? null
+                  : BorderSide(color: isCurrent ? t.accent.withValues(alpha: 0.45) : t.border),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(t.radius * 0.5)),
+            ),
+            child: const Text(
+              '+ ekle',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FilledMealContent extends StatelessWidget {
+  const _FilledMealContent({
+    required this.group,
+    required this.mealName,
+    required this.timeZone,
+    required this.isCurrent,
+    required this.isSelected,
+    required this.onSelect,
+    required this.onAdd,
+    required this.onEditEntry,
+  });
+
+  final _MealGroup group;
+  final String mealName;
+  final String timeZone;
+  final bool isCurrent;
+  final bool isSelected;
+  final VoidCallback onSelect;
   final VoidCallback onAdd;
   final ValueChanged<LoggedFood>? onEditEntry;
 
@@ -347,34 +863,68 @@ class _MealBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = mf(context);
     final mono = t.family == ThemeFamily.mono;
-    final mealName = mealLabels[group.meal] ?? group.meal.name;
-    final timeLabel = localTimeInZone(group.firstLoggedAt, timeZone);
+    final meal = group.meal;
+    final timeLabel = localTimeInZone(group.firstLoggedAt!, timeZone);
     final kcalLabel = formatInt(group.totalKcal);
 
     return Column(
-      key: Key('meal-block-${group.meal.name}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Text(
-              timeLabel,
-              style: TextStyle(color: t.textMuted, fontSize: 13, fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                mealName,
-                style: TextStyle(color: t.text, fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-            ),
-            Text(
-              kcalLabel,
-              style: TextStyle(
-                color: t.text,
-                fontFamily: mono ? t.numberFont : null,
-                fontSize: mono ? 16 : 15,
-                fontWeight: FontWeight.w700,
+              child: Semantics(
+                button: true,
+                selected: isSelected,
+                label: '$mealName, $kcalLabel kilokalori. Seçmek için dokun',
+                excludeSemantics: true,
+                child: InkWell(
+                  key: Key('meal-header-${meal.name}'),
+                  onTap: onSelect,
+                  borderRadius: BorderRadius.circular(8),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Row(
+                      children: [
+                        // Büyük yazıda dar ekranda saat sığmazsa kısalsın, satır taşmasın.
+                        Flexible(
+                          child: Text(
+                            timeLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.clip,
+                            softWrap: false,
+                            style: TextStyle(
+                              color: t.textMuted,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            mealName,
+                            style: TextStyle(
+                              color: isCurrent ? t.accent : t.text,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          kcalLabel,
+                          style: TextStyle(
+                            color: t.text,
+                            fontFamily: mono ? t.numberFont : null,
+                            fontSize: mono ? 16 : 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
             Semantics(
@@ -382,7 +932,7 @@ class _MealBlock extends StatelessWidget {
               label: '$mealName öğününe ekle',
               excludeSemantics: true,
               child: IconButton(
-                key: Key('meal-add-${group.meal.name}'),
+                key: Key('meal-add-${meal.name}'),
                 onPressed: onAdd,
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 padding: EdgeInsets.zero,
@@ -390,10 +940,11 @@ class _MealBlock extends StatelessWidget {
                   width: 28,
                   height: 28,
                   decoration: BoxDecoration(
-                    border: Border.all(color: t.border),
+                    color: isSelected ? t.accent : null,
+                    border: isSelected ? null : Border.all(color: t.border),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(Icons.add, size: 16, color: t.textMuted),
+                  child: Icon(Icons.add, size: 16, color: isSelected ? t.onAccent : t.textMuted),
                 ),
               ),
             ),
@@ -415,7 +966,7 @@ class _MealBlock extends StatelessWidget {
                 // Harfler üstteki makro sütunlarının renginde: hangisinin hangisi olduğu
                 // yeni başlayan için de hemen anlaşılsın.
                 child: Text.rich(
-                  key: Key('meal-macros-${group.meal.name}'),
+                  key: Key('meal-macros-${meal.name}'),
                   TextSpan(
                     style: TextStyle(color: t.textMuted, fontSize: 12, letterSpacing: 0.3),
                     children: [
@@ -486,28 +1037,6 @@ class _EntryRow extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _AddNextMealButton extends StatelessWidget {
-  const _AddNextMealButton({required this.label, required this.onTap});
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = mf(context);
-    return OutlinedButton(
-      key: const Key('add-next-meal'),
-      onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        foregroundColor: t.textMuted,
-        side: BorderSide(color: t.border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(t.radius * 0.65)),
-      ),
-      child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
     );
   }
 }

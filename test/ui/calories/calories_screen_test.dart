@@ -385,9 +385,9 @@ void main() {
     expect(find.byKey(const Key('date-cell-2026-11-18')), findsOneWidget);
   });
 
-  testWidgets('öğün sırası ilk kayıt saatine (loggedAt) göre sıralanır', (t) async {
+  testWidgets('öğünler ilk kayıt saatine göre değil sabit öğün sırasıyla dizilir', (t) async {
     final foods = [
-      // Akşam kaydı 11:00'da, Kahvaltı 12:30'da -> Akşam üstte gelmeli.
+      // Akşam kaydı 11:00'da, Kahvaltı 12:30'da -> yine de Kahvaltı > Öğle > Akşam > Atıştırmalık.
       _entry(
         id: 'd1',
         date: _todayDate,
@@ -410,13 +410,19 @@ void main() {
 
     await _pump(t, foodsByDate: {_todayDate: foods});
 
-    final dinnerY = t.getTopLeft(find.byKey(const Key('meal-block-dinner'))).dy;
     final breakfastY = t.getTopLeft(find.byKey(const Key('meal-block-breakfast'))).dy;
-    expect(dinnerY, lessThan(breakfastY));
+    final lunchY = t.getTopLeft(find.byKey(const Key('meal-block-lunch'))).dy;
+    final dinnerY = t.getTopLeft(find.byKey(const Key('meal-block-dinner'))).dy;
+    final snackY = t.getTopLeft(find.byKey(const Key('meal-block-snack'))).dy;
+    expect(breakfastY, lessThan(lunchY));
+    expect(lunchY, lessThan(dinnerY));
+    expect(dinnerY, lessThan(snackY));
     expect(find.text('Yulaf 80 g'), findsOneWidget);
   });
 
-  testWidgets('saate göre "+ Akşam yemeği ekle" metni ve callbackler çalışır', (t) async {
+  testWidgets('dört öğün görünür, şu anki öğün vurgulanır ve ekleme callbackleri çalışır', (
+    t,
+  ) async {
     final addedMeals = <Meal>[];
     final editedEntries = <LoggedFood>[];
     var calendarTapped = false;
@@ -443,10 +449,15 @@ void main() {
       onEditEntry: editedEntries.add,
     );
 
-    expect(find.text('+ Akşam yemeği ekle'), findsOneWidget);
+    expect(find.byKey(const Key('add-next-meal')), findsNothing);
+    expect(find.byKey(const Key('meal-current-dinner')), findsOneWidget);
+    expect(find.text('Kahvaltı'), findsOneWidget);
+    expect(find.text('Öğle'), findsOneWidget);
+    expect(find.text('Akşam'), findsOneWidget);
+    expect(find.text('Atıştırmalık'), findsOneWidget);
 
     await t.tap(find.byKey(const Key('calendar-button')));
-    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.tap(find.byKey(const Key('meal-add-dinner')));
     await t.tap(find.byKey(const Key('meal-add-breakfast')));
     await t.tap(find.byKey(const Key('food-entry-b1')));
 
