@@ -236,7 +236,7 @@ class _StatCell extends StatelessWidget {
                 style: TextStyle(
                   color: color,
                   fontFamily: fontFamily,
-                  fontSize: 24,
+                  fontSize: 32,
                   height: 1.05,
                   fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
                 ),
@@ -348,14 +348,14 @@ class _MacroCell extends StatelessWidget {
                       style: TextStyle(
                         color: t.text,
                         fontFamily: mono ? t.numberFont : t.displayFont,
-                        fontSize: 22,
+                        fontSize: 16,
                         height: 1.05,
                         fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
                       ),
                     ),
                     TextSpan(
                       text: tg == null ? ' g' : ' / ${formatInt(tg)} g',
-                      style: TextStyle(color: t.textMuted, fontSize: 12),
+                      style: TextStyle(color: t.textMuted, fontSize: 11),
                     ),
                   ],
                 ),
@@ -365,7 +365,7 @@ class _MacroCell extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(2),
               child: SizedBox(
-                height: 4,
+                height: 3,
                 child: Stack(
                   children: [
                     Positioned.fill(child: ColoredBox(color: t.border)),
