@@ -2,7 +2,9 @@ import 'package:drift/drift.dart';
 
 import '../../domain/active_workout.dart';
 import '../../domain/body_map.dart';
+import '../../domain/motivation.dart';
 import '../../domain/muscle_coverage.dart';
+import '../../domain/progression.dart';
 import '../../domain/turkish_text.dart';
 import '../../domain/week.dart';
 import '../../domain/workout_summary.dart';
@@ -220,7 +222,8 @@ class WorkoutQueries {
     );
   }
 
-  Future<WeeklyBodyMap> _build(List<CoverageSet> sets, DateRange window) async {
+  Future<({List<MuscleInfo> muscles, List<ExerciseMuscle> exerciseMuscles})>
+  _muscleCatalog() async {
     final groups = await _db.select(_db.muscleGroups).get();
     final slugById = {for (final g in groups) g.id: g.slug};
     final muscles = [for (final g in groups) MuscleInfo(g.slug, _region(g.bodyRegion))];
@@ -233,9 +236,19 @@ class WorkoutQueries {
             r.role == 'primary' ? MuscleRole.primary : MuscleRole.secondary,
           ),
     ];
-    final cov = muscleCoverage(sets: sets, exerciseMuscles: em, muscles: muscles, window: window);
+    return (muscles: muscles, exerciseMuscles: em);
+  }
 
-    final byExercise = indexExerciseMuscles(em);
+  Future<WeeklyBodyMap> _build(List<CoverageSet> sets, DateRange window) async {
+    final cat = await _muscleCatalog();
+    final cov = muscleCoverage(
+      sets: sets,
+      exerciseMuscles: cat.exerciseMuscles,
+      muscles: cat.muscles,
+      window: window,
+    );
+
+    final byExercise = indexExerciseMuscles(cat.exerciseMuscles);
     final last = <String, LocalDate>{};
     for (final s in sets) {
       for (final e in byExercise[s.exerciseId] ?? const <ExerciseMuscle>[]) {
@@ -254,51 +267,66 @@ class WorkoutQueries {
     );
   }
 
+  LoggedSet _logged(SessionSet r) => LoggedSet(
+    id: r.id,
+    exerciseId: r.exerciseId,
+    exerciseOrder: r.exerciseOrder,
+    setIndex: r.setIndex,
+    reps: r.reps,
+    durationSeconds: r.durationSeconds,
+    weightKg: r.weightKg,
+    completedAt: _utc(r.completedAt),
+  );
+
+  Future<List<WorkoutSession>> _completedExerciseSessions(
+    String userId,
+    String exerciseId, {
+    String? excludingSessionId,
+    required int limit,
+  }) {
+    final s = _db.workoutSessions;
+    final t = _db.sessionSets;
+    return (_db.select(s)
+          ..where(
+            (r) =>
+                r.userId.equals(userId) &
+                r.status.equals('completed') &
+                (excludingSessionId == null
+                    ? const Constant(true)
+                    : r.id.equals(excludingSessionId).not()) &
+                r.id.isInQuery(
+                  _db.selectOnly(t)
+                    ..addColumns([t.sessionId])
+                    ..where(t.exerciseId.equals(exerciseId) & t.userId.equals(userId)),
+                ),
+          )
+          ..orderBy([(r) => OrderingTerm.desc(r.startedAt)])
+          ..limit(limit))
+        .get();
+  }
+
   /// Hareketin en son tamamlanan oturumdaki setleri (`setIndex` sırasıyla).
   Future<List<LoggedSet>> lastSessionSets(
     String userId,
     String exerciseId, {
     String? excludingSessionId,
   }) async {
-    final s = _db.workoutSessions;
+    final sessions = await _completedExerciseSessions(
+      userId,
+      exerciseId,
+      excludingSessionId: excludingSessionId,
+      limit: 1,
+    );
+    if (sessions.isEmpty) return const [];
     final t = _db.sessionSets;
-    final latest =
-        await (_db.select(s)
-              ..where(
-                (r) =>
-                    r.userId.equals(userId) &
-                    r.status.equals('completed') &
-                    (excludingSessionId == null
-                        ? const Constant(true)
-                        : r.id.equals(excludingSessionId).not()) &
-                    r.id.isInQuery(
-                      _db.selectOnly(t)
-                        ..addColumns([t.sessionId])
-                        ..where(t.exerciseId.equals(exerciseId) & t.userId.equals(userId)),
-                    ),
-              )
-              ..orderBy([(r) => OrderingTerm.desc(r.startedAt)])
-              ..limit(1))
-            .getSingleOrNull();
-    if (latest == null) return const [];
     final rows =
         await (_db.select(t)
-              ..where((r) => r.sessionId.equals(latest.id) & r.exerciseId.equals(exerciseId))
+              ..where(
+                (r) => r.sessionId.equals(sessions.first.id) & r.exerciseId.equals(exerciseId),
+              )
               ..orderBy([(r) => OrderingTerm.asc(r.setIndex)]))
             .get();
-    return [
-      for (final r in rows)
-        LoggedSet(
-          id: r.id,
-          exerciseId: r.exerciseId,
-          exerciseOrder: r.exerciseOrder,
-          setIndex: r.setIndex,
-          reps: r.reps,
-          durationSeconds: r.durationSeconds,
-          weightKg: r.weightKg,
-          completedAt: _utc(r.completedAt),
-        ),
-    ];
+    return [for (final r in rows) _logged(r)];
   }
 
   Future<List<RecentWorkout>> recent(String userId, {int limit = 3}) async {
@@ -497,6 +525,150 @@ class WorkoutQueries {
           ),
       ];
     });
+  }
+
+  /// Hareketin son iki tamamlanmış oturumu (`startedAt` azalan). [excludingSessionId] hariç.
+  Future<ExerciseHistory> exerciseHistory(
+    String userId,
+    String exerciseId, {
+    String? excludingSessionId,
+  }) async {
+    final sessions = await _completedExerciseSessions(
+      userId,
+      exerciseId,
+      excludingSessionId: excludingSessionId,
+      limit: 2,
+    );
+    if (sessions.isEmpty) return ExerciseHistory.empty;
+    final latest = sessions[0];
+    final prev = sessions.length > 1 ? sessions[1] : null;
+    final t = _db.sessionSets;
+    final rows =
+        await (_db.select(t)
+              ..where(
+                (r) =>
+                    r.sessionId.isIn([for (final se in sessions) se.id]) &
+                    r.exerciseId.equals(exerciseId),
+              )
+              ..orderBy([(r) => OrderingTerm.asc(r.setIndex)]))
+            .get();
+    return ExerciseHistory(
+      last: [
+        for (final r in rows)
+          if (r.sessionId == latest.id) _logged(r),
+      ],
+      previous: prev == null
+          ? const []
+          : [
+              for (final r in rows)
+                if (r.sessionId == prev.id) _logged(r),
+            ],
+      lastAt: _utc(latest.startedAt),
+    );
+  }
+
+  /// Hareketin tamamlanmış oturumlardaki tüm setleri (rekor için). [excludingSessionId] hariç.
+  Future<List<LoggedSet>> exerciseSets(
+    String userId,
+    String exerciseId, {
+    String? excludingSessionId,
+  }) async {
+    final s = _db.workoutSessions;
+    final t = _db.sessionSets;
+    final rows =
+        await (_db.select(t).join([innerJoin(s, s.id.equalsExp(t.sessionId))])
+              ..where(
+                t.userId.equals(userId) &
+                    t.exerciseId.equals(exerciseId) &
+                    s.userId.equals(userId) &
+                    s.status.equals('completed') &
+                    (excludingSessionId == null
+                        ? const Constant(true)
+                        : s.id.equals(excludingSessionId).not()),
+              )
+              ..orderBy([OrderingTerm.asc(s.startedAt), OrderingTerm.asc(t.setIndex)]))
+            .get();
+    return [for (final r in rows) _logged(r.readTable(t))];
+  }
+
+  /// Dinlenme satırı için ham bilgiler. Sayılan oturumlar `_counted` (tamamlanan + süren).
+  Future<MotivationFacts?> motivationFacts({
+    required String userId,
+    required String exerciseId,
+    required WeekWindow thisWeek,
+    required WeekWindow lastWeek,
+    required List<String> goalMoves,
+  }) async {
+    final info = (await exercisesByIds([exerciseId]))[exerciseId];
+    if (info == null) return null;
+
+    final s = _db.workoutSessions;
+    final t = _db.sessionSets;
+    final inThisWeek =
+        s.localDate.isBiggerOrEqualValue(thisWeek.start) &
+        s.localDate.isSmallerOrEqualValue(thisWeek.end);
+    final inLastWeek =
+        s.localDate.isBiggerOrEqualValue(lastWeek.start) &
+        s.localDate.isSmallerOrEqualValue(lastWeek.end);
+    final rows =
+        await (_db.select(t).join([innerJoin(s, s.id.equalsExp(t.sessionId))])
+              ..where(
+                t.userId.equals(userId) &
+                    s.userId.equals(userId) &
+                    s.status.isIn(_counted) &
+                    (inThisWeek | inLastWeek),
+              )
+              ..orderBy([OrderingTerm.asc(s.startedAt), OrderingTerm.asc(t.setIndex)]))
+            .get();
+
+    final exerciseThisWeek = <LoggedSet>[];
+    final exerciseLastWeek = <LoggedSet>[];
+    final coverageSets = <CoverageSet>[];
+    for (final r in rows) {
+      final row = r.readTable(t);
+      final day = r.read(s.localDate)!;
+      coverageSets.add(CoverageSet(row.exerciseId, day));
+      if (row.exerciseId != exerciseId) continue;
+      if (isInWindow(day, thisWeek)) exerciseThisWeek.add(_logged(row));
+      if (isInWindow(day, lastWeek)) exerciseLastWeek.add(_logged(row));
+    }
+
+    var regionThis = 0.0;
+    var regionLast = 0.0;
+    final region = info.region;
+    if (region != null) {
+      final cat = await _muscleCatalog();
+      double regionSets(WeekWindow w) =>
+          muscleCoverage(
+            sets: coverageSets,
+            exerciseMuscles: cat.exerciseMuscles,
+            muscles: cat.muscles,
+            window: w,
+          ).regions[region]?.sets ??
+          0.0;
+      regionThis = regionSets(thisWeek);
+      regionLast = regionSets(lastWeek);
+    }
+
+    final weekKeyRows =
+        await (_db.selectOnly(s, distinct: true)
+              ..addColumns([s.weekKey])
+              ..where(s.userId.equals(userId) & s.status.isIn(_counted)))
+            .get();
+    final trainedWeeks = {for (final r in weekKeyRows) r.read(s.weekKey)!};
+
+    return MotivationFacts(
+      exerciseName: info.nameTr,
+      tracking: info.tracking,
+      equipment: info.equipment,
+      exerciseThisWeek: exerciseThisWeek,
+      exerciseLastWeek: exerciseLastWeek,
+      region: region,
+      regionSetsThisWeek: regionThis,
+      regionSetsLastWeek: regionLast,
+      goalMoves: goalMoves,
+      consecutiveWeeks: consecutiveWeeks(trainedWeeks, thisWeek.weekKey),
+    );
   }
 }
 

@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/workout/workout_queries.dart';
 import '../data/workout/workout_repository.dart';
 import '../domain/active_workout.dart';
+import '../domain/motivation.dart';
+import '../domain/progression.dart';
+import '../domain/units.dart';
 import '../domain/week.dart';
 import 'profile_controller.dart';
 import 'providers.dart';
@@ -74,6 +77,47 @@ final lastSessionSetsProvider = FutureProvider.family<List<LoggedSet>, String>((
   final userId = ref.watch(signedInUserIdProvider);
   if (userId == null) return const [];
   return ref.watch(workoutQueriesProvider).lastSessionSets(userId, exerciseId);
+});
+
+/// Hareketin son iki tamamlanmış antrenmandaki geçmişi (akıllı öneri için).
+final exerciseHistoryProvider = FutureProvider.family<ExerciseHistory, String>((ref, exerciseId) {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return ExerciseHistory.empty;
+  return ref.watch(workoutQueriesProvider).exerciseHistory(userId, exerciseId);
+});
+
+/// Hareketin tamamlanmış antrenmanlardaki tüm setleri (kişisel rekor için).
+final exerciseSetsProvider = FutureProvider.family<List<LoggedSet>, String>((ref, exerciseId) {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return const [];
+  return ref.watch(workoutQueriesProvider).exerciseSets(userId, exerciseId);
+});
+
+/// Dinlenme ekranı için tek olumlu motivasyon satırı; uygun karşılaştırma yoksa null.
+final motivationLineProvider = FutureProvider.autoDispose.family<String?, String>((
+  ref,
+  exerciseId,
+) async {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return null;
+  final profile = ref.watch(profileProvider.select((p) => p.value));
+  final weekStartsOn = profile?.weekStartsOn ?? WeekStartsOn.monday;
+  final unit = profile?.units ?? WeightUnit.kg;
+  final goalMoves = profile?.goalMoves ?? const <String>[];
+  final today = ref.watch(todayProvider.select((t) => t.date));
+  final thisWeek = weekWindowForDate(today, weekStartsOn);
+  final lastWeek = previousWeeks(thisWeek, 1, weekStartsOn).first;
+  final facts = await ref
+      .watch(workoutQueriesProvider)
+      .motivationFacts(
+        userId: userId,
+        exerciseId: exerciseId,
+        thisWeek: thisWeek,
+        lastWeek: lastWeek,
+        goalMoves: goalMoves,
+      );
+  if (facts == null) return null;
+  return motivationLine(facts, unit);
 });
 
 /// Kas grupları (slug → ad ve üst bölge); katalog senkronla gelir.

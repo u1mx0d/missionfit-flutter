@@ -95,6 +95,7 @@ void main() {
     String status, {
     String start = '10:00',
     String name = 'Antrenman',
+    String weekKey = '2026-11-16',
   }) async {
     await db
         .into(db.workoutSessions)
@@ -106,7 +107,7 @@ void main() {
             startedAt: '${date}T$start:00Z',
             endedAt: Value(status == 'active' ? null : '${date}T11:00:00Z'),
             localDate: date,
-            weekKey: '2026-11-16',
+            weekKey: weekKey,
             status: Value(status),
             createdAt: ts,
             updatedAt: ts,
@@ -435,6 +436,180 @@ void main() {
       expect(s.sets.first.weightKg, 60);
       expect(s.sets.last.weightKg, isNull);
       expect(await q.sessionSummary('yok'), isNull);
+    });
+  });
+
+  group('2b geçmiş', () {
+    test('exerciseHistory: son iki tamamlanmış oturum; active/abandoned ve setsiz hariç', () async {
+      await session('s1', '2026-11-01', 'completed');
+      await set('s1', 'bench', 0, 1, reps: 5);
+      await session('s2', '2026-11-08', 'completed');
+      await set('s2', 'bench', 0, 2, reps: 7);
+      await set('s2', 'bench', 0, 1, reps: 6);
+      await session('s3', '2026-11-15', 'completed');
+      await set('s3', 'bench', 0, 1, reps: 8);
+      await set('s3', 'bench', 0, 2, reps: 9);
+      // Seti olmayan tamamlanmış oturum ve süren/terk edilen oturumlar sayılmaz.
+      await session('s_empty', '2026-11-16', 'completed');
+      await set('s_empty', 'squat', 0, 1, reps: 5);
+      await session('s_act', '2026-11-17', 'active');
+      await set('s_act', 'bench', 0, 1, reps: 12);
+      await session('s_ab', '2026-11-18', 'abandoned');
+      await set('s_ab', 'bench', 0, 1, reps: 15);
+
+      final h = await q.exerciseHistory(uid, 'bench');
+      expect(h.last.map((s) => (s.setIndex, s.reps)), [(1, 8), (2, 9)]);
+      expect(h.previous.map((s) => (s.setIndex, s.reps)), [(1, 6), (2, 7)]);
+      expect(h.lastAt, DateTime.utc(2026, 11, 15, 10));
+      expect(h.lastAt!.isUtc, isTrue);
+
+      final ex = await q.exerciseHistory(uid, 'bench', excludingSessionId: 's3');
+      expect(ex.last.map((s) => s.reps), [6, 7]);
+      expect(ex.previous.map((s) => s.reps), [5]);
+      expect(ex.lastAt, DateTime.utc(2026, 11, 8, 10));
+    });
+
+    test('exerciseHistory: geçmiş yoksa boş ve lastAt null', () async {
+      final h = await q.exerciseHistory(uid, 'squat');
+      expect(h.last, isEmpty);
+      expect(h.previous, isEmpty);
+      expect(h.lastAt, isNull);
+    });
+
+    test('exerciseSets: iki oturumun setleri birlikte döner, excludingSessionId hariç', () async {
+      await session('s1', '2026-11-10', 'completed');
+      await set('s1', 'bench', 0, 1, reps: 5);
+      await set('s1', 'bench', 0, 2, reps: 6);
+      await session('s2', '2026-11-15', 'completed');
+      await set('s2', 'bench', 0, 1, reps: 8);
+      await session('s_act', '2026-11-18', 'active');
+      await set('s_act', 'bench', 0, 1, reps: 12);
+      await session('s_ab', '2026-11-19', 'abandoned');
+      await set('s_ab', 'bench', 0, 1, reps: 15);
+
+      final all = await q.exerciseSets(uid, 'bench');
+      expect(all.map((s) => s.reps), [5, 6, 8]);
+      final ex = await q.exerciseSets(uid, 'bench', excludingSessionId: 's2');
+      expect(ex.map((s) => s.reps), [5, 6]);
+    });
+
+    test('motivationFacts: bu hafta 3 / geçen hafta 2, birincil omuz ve maketle aynı', () async {
+      await db
+          .into(db.exercises)
+          .insert(
+            ExercisesCompanion.insert(
+              id: 'ohp',
+              slug: 'ohp',
+              nameTr: 'Overhead Press',
+              nameEn: 'ohp',
+              equipment: 'barbell',
+              type: 'strength',
+              tracking: 'weight_reps',
+              metValue: 5,
+              createdAt: ts,
+            ),
+          );
+      await db
+          .into(db.exerciseMuscles)
+          .insert(
+            ExerciseMusclesCompanion.insert(
+              exerciseId: 'ohp',
+              muscleGroupId: 'm-shoulders',
+              role: 'primary',
+            ),
+          );
+
+      final lastWeek = previousWeeks(window, 1, WeekStartsOn.monday).first;
+      await session('lw', '2026-11-11', 'completed', weekKey: lastWeek.weekKey);
+      await set('lw', 'ohp', 0, 1, reps: 8, kg: 40);
+      await set('lw', 'ohp', 0, 2, reps: 8, kg: 40);
+
+      await session('tw', '2026-11-18', 'active', weekKey: window.weekKey);
+      await set('tw', 'ohp', 0, 1, reps: 8, kg: 42.5);
+      await set('tw', 'ohp', 0, 2, reps: 8, kg: 42.5);
+      await set('tw', 'ohp', 0, 3, reps: 8, kg: 42.5);
+      // Bench omuz için ikincil (+0,5 set/set): maketle birebir aynı bölge seti.
+      await set('tw', 'bench', 1, 1, reps: 8, kg: 60);
+      await set('tw', 'bench', 1, 2, reps: 8, kg: 60);
+
+      final facts = (await q.motivationFacts(
+        userId: uid,
+        exerciseId: 'ohp',
+        thisWeek: window,
+        lastWeek: lastWeek,
+        goalMoves: const ['handstand'],
+      ))!;
+      final bodyMap = await q.watchWeek(uid, window).first;
+
+      expect(facts.exerciseName, 'Overhead Press');
+      expect(facts.tracking, 'weight_reps');
+      expect(facts.equipment, 'barbell');
+      expect(facts.region, BodyRegion.shoulders);
+      expect(facts.exerciseThisWeek, hasLength(3));
+      expect(facts.exerciseLastWeek, hasLength(2));
+      expect(facts.regionSetsThisWeek, bodyMap.muscleSets['shoulders']);
+      expect(facts.regionSetsThisWeek, 4.0);
+      expect(facts.regionSetsLastWeek, 2.0);
+      expect(facts.goalMoves, ['handstand']);
+      expect(
+        await q.motivationFacts(
+          userId: uid,
+          exerciseId: 'yok',
+          thisWeek: window,
+          lastWeek: lastWeek,
+          goalMoves: const [],
+        ),
+        isNull,
+      );
+    });
+
+    test(
+      'pazar başlangıçlı hafta: pazar seti sun penceresinde bu hafta, mon\'da geçen hafta',
+      () async {
+        await session('sun', '2026-11-15', 'completed', weekKey: '2026-11-15');
+        await set('sun', 'bench', 0, 1, reps: 8, kg: 60);
+
+        final sunThis = weekWindowForDate('2026-11-18', WeekStartsOn.sunday);
+        final sunLast = previousWeeks(sunThis, 1, WeekStartsOn.sunday).first;
+        final fSun = (await q.motivationFacts(
+          userId: uid,
+          exerciseId: 'bench',
+          thisWeek: sunThis,
+          lastWeek: sunLast,
+          goalMoves: const [],
+        ))!;
+        expect(fSun.exerciseThisWeek, hasLength(1));
+        expect(fSun.exerciseLastWeek, isEmpty);
+
+        final monThis = weekWindowForDate('2026-11-18', WeekStartsOn.monday);
+        final monLast = previousWeeks(monThis, 1, WeekStartsOn.monday).first;
+        final fMon = (await q.motivationFacts(
+          userId: uid,
+          exerciseId: 'bench',
+          thisWeek: monThis,
+          lastWeek: monLast,
+          goalMoves: const [],
+        ))!;
+        expect(fMon.exerciseThisWeek, isEmpty);
+        expect(fMon.exerciseLastWeek, hasLength(1));
+      },
+    );
+
+    test('consecutiveWeeks: bu hafta + geçen hafta oturum -> 2', () async {
+      final lastWeek = previousWeeks(window, 1, WeekStartsOn.monday).first;
+      await session('w0', '2026-11-18', 'active', weekKey: window.weekKey);
+      await session('w1', '2026-11-11', 'completed', weekKey: lastWeek.weekKey);
+      await session('w_ab', '2026-11-04', 'abandoned', weekKey: '2026-11-02');
+      await session('w3', '2026-10-28', 'completed', weekKey: '2026-10-26');
+
+      final facts = (await q.motivationFacts(
+        userId: uid,
+        exerciseId: 'bench',
+        thisWeek: window,
+        lastWeek: lastWeek,
+        goalMoves: const [],
+      ))!;
+      expect(facts.consecutiveWeeks, 2);
     });
   });
 }

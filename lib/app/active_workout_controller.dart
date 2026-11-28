@@ -179,8 +179,10 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
     final r = await _repo.finish(w, bodyWeightKg: profile?.weightKg);
     _clearDrafts();
     await _cancelRest();
-    // Sonraki antrenmanın "geçen sefer"i ve son antrenmanlar listesi yenilensin.
+    // Sonraki antrenmanın "geçen sefer"i, geçmişi, rekorları ve son antrenmanlar listesi yenilensin.
     ref.invalidate(lastSessionSetsProvider);
+    ref.invalidate(exerciseHistoryProvider);
+    ref.invalidate(exerciseSetsProvider);
     ref.invalidate(recentWorkoutsProvider);
     state = const AsyncData(null);
     return r;
