@@ -134,25 +134,59 @@ float emission(vec2 uv) {
   return levelK(id) * dimOf(id) * lumOf(s) * s.b;
 }
 
+// Kare dokusu 360 × 720 (assets/body_map/manifest.json); bir doku pikseli (uv).
+const vec2 kTexel = vec2(1.0 / 360.0, 1.0 / 720.0);
+
+// Yumuşatılmış seviye (0–1): 3 × 3 komşuluktaki dolu piksellerin `levelK` ortalaması.
+// Bölge sınırında merdiven yerine kesirli geçiş verir; boş (15) komşular sayılmaz.
+float levelSmooth(vec2 uv) {
+  float sum = 0.0;
+  float n = 0.0;
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      float id = regionId(uv + vec2(float(dx), float(dy)) * kTexel * 2.5);
+      if (id < 14.5) {
+        sum += levelK(id);
+        n += 1.0;
+      }
+    }
+  }
+  return n > 0.0 ? sum / n : 0.0;
+}
+
 vec4 glow(vec2 p) {
   vec2 uv = p / uSize;
   vec4 s = texture(uShade, uv);
   float a = s.b;
-  float lum = lumOf(s);
   float id = regionId(uv);
-  float t = levelK(id);
+  float t = levelSmooth(uv);
+  // Kas ayrıntısı: ışığın çevresinden farkı büyütülür (yerel kontrast); girinti ve
+  // kas çizgileri belirginleşir. Boş komşu (alfa 0) ortalamaya girmez.
+  float lum0 = lumOf(s);
+  float lb = 0.0;
+  float lw = 0.0;
+  for (int j = 0; j < 4; j++) {
+    vec2 o = vec2(j == 0 ? 1.0 : (j == 1 ? -1.0 : 0.0), j == 2 ? 1.0 : (j == 3 ? -1.0 : 0.0));
+    vec4 n = texture(uShade, uv + o * kTexel * 3.0);
+    lb += lumOf(n) * n.b;
+    lw += n.b;
+  }
+  float lum = lw > 0.0 ? clamp(lum0 + 0.9 * (lum0 - lb / lw), 0.0, 1.0) : lum0;
 
   vec3 stone;
   vec3 lit;
   if (uLight > 0.5) {
     // Açık taş: ışık tabana, gölge kenar grisine doğru; koyu bir figüre dönmez.
     stone = mix(uRim.rgb, uBase.rgb, pow(clamp(lum * 1.08, 0.0, 1.0), 1.6));
-    lit = mix(uAccent.rgb * 0.55, mix(uAccent.rgb, vec3(1.0), 0.18), pow(lum, 1.4)) * (0.85 + 0.15 * t);
+    // Kasın ışık-gölgesi korunur: gölgede koyu vurgu, ışıkta tam vurgu + hafif beyaz.
+    lit = uAccent.rgb * (0.30 + 1.05 * pow(lum, 1.5)) + vec3(0.32) * pow(lum, 4.0);
   } else {
     stone = uBase.rgb * lum;
-    lit = uAccent.rgb * (0.12 + 1.05 * pow(lum, 1.6)) * (0.8 + 0.25 * t);
+    // Koyu zeminde parlak vurgu (ör. Canlı yeşili) doymasın: tepe ~0,95, parlama hafif.
+    lit = uAccent.rgb * (0.12 + 0.83 * pow(lum, 1.6)) + vec3(0.10) * pow(lum, 5.0);
   }
-  float m = min(1.0, t * 1.6);
+  // En yoğun seviyede bile ~%70 renk: kasın kendi gölgesi altından görünür.
+  float m = 0.7 * pow(t, 0.8);
   vec3 col = clamp(mix(stone, lit, m), 0.0, 1.0) * dimOf(id);
 
   // Seçili bölgenin kenarı: ~1,25 px uzaktaki dört komşudan biri seçili değilse çizgi.

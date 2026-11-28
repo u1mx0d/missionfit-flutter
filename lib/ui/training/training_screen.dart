@@ -160,7 +160,8 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
                   ),
                 const SizedBox(height: 8),
                 SizedBox(
-                  height: 360,
+                  // Maket ekranın ~%55'i: figür kas ayrıntısı seçilecek kadar büyük.
+                  height: (MediaQuery.sizeOf(context).height * 0.55).clamp(360.0, 520.0),
                   child: Center(
                     child: BodyMap(
                       levels: week.levels,
