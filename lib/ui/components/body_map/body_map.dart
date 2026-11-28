@@ -23,6 +23,10 @@ export '../../theme/mf_theme.dart' show BodyMapStyle;
 /// Kare oranı (360 × 720); kareler yüklenmeden yer ayırmak için.
 const double bodyMapAspectRatio = 0.5;
 
+/// DENEME (spike): renk seçenekleri; sol üstteki etikete dokununca döner.
+final spikeVariant = ValueNotifier<int>(0);
+const _spikeNames = ['A · şimdiki  ▸', 'B · boyalı taş  ▸', 'C · boyalı taş + keskin kenar  ▸'];
+
 /// Mono nokta aralığı (mantıksal px).
 const double bodyMapDotPitch = 3.0;
 
@@ -321,7 +325,29 @@ class BodyMapState extends ConsumerState<BodyMap> with TickerProviderStateMixin 
             onHorizontalDragUpdate: _onDragUpdate,
             onHorizontalDragEnd: _onDragEnd,
             onTapUp: (d) => _onTapUp(d, frames, size),
-            child: RepaintBoundary(child: image),
+            child: Stack(
+              children: [
+                Positioned.fill(child: RepaintBoundary(child: image)),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: spikeVariant,
+                    builder: (context, v, _) => GestureDetector(
+                      onTap: () => spikeVariant.value = (v + 1) % 3,
+                      child: Container(
+                        color: const Color(0xCC000000),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        child: Text(
+                          _spikeNames[v],
+                          style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 13),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           );
         },
       );
@@ -436,7 +462,7 @@ class _BodyMapPainter extends CustomPainter {
     required this.selected,
     required this.pulse,
     required this.colors,
-  }) : super(repaint: pulse);
+  }) : super(repaint: Listenable.merge([pulse, spikeVariant]));
 
   final ui.FragmentShader shader;
   final BodyMapFrames frames;
@@ -474,6 +500,7 @@ class _BodyMapPainter extends CustomPainter {
     f(pulse.value);
     f(colors.light ? 1 : 0);
     color(colors.rim);
+    f(spikeVariant.value.toDouble());
     shader
       // Aynı paketli doku iki kez bağlanır: ışık bilineer, kimlik en yakın komşu.
       ..setImageSampler(0, image, filterQuality: FilterQuality.low)

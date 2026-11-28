@@ -32,6 +32,8 @@ uniform float uSelecting;
 uniform float uPulse;
 uniform float uLight;
 uniform vec4 uRim;
+// DENEME: 0 şimdiki, 1 boyalı taş (hare yok), 2 boyalı taş + keskin kenar + hafif hare.
+uniform float uVariant;
 
 uniform sampler2D uShade;
 uniform sampler2D uIds;
@@ -144,7 +146,7 @@ float levelSmooth(vec2 uv) {
   float n = 0.0;
   for (int dy = -1; dy <= 1; dy++) {
     for (int dx = -1; dx <= 1; dx++) {
-      float id = regionId(uv + vec2(float(dx), float(dy)) * kTexel * 2.5);
+      float id = regionId(uv + vec2(float(dx), float(dy)) * kTexel * (uVariant > 1.5 ? 1.0 : 2.5));
       if (id < 14.5) {
         sum += levelK(id);
         n += 1.0;
@@ -187,6 +189,13 @@ vec4 glow(vec2 p) {
   }
   // En yoğun seviyede bile ~%70 renk: kasın kendi gölgesi altından görünür.
   float m = 0.7 * pow(t, 0.8);
+  if (uVariant > 0.5) {
+    // Boyalı taş: renk griyle karışmaz; taşın ışık-gölgesi vurgu tonuyla çarpılır.
+    vec3 hue = uAccent.rgb / max(max(uAccent.r, uAccent.g), max(uAccent.b, 0.001));
+    float sl = uLight > 0.5 ? stone.r : clamp(stone.r * 1.35, 0.0, 1.0);
+    lit = clamp(hue * sl * (uLight > 0.5 ? 0.92 : 1.1), 0.0, 1.0);
+    m = pow(t, 0.8);
+  }
   vec3 col = clamp(mix(stone, lit, m), 0.0, 1.0) * dimOf(id);
 
   // Seçili bölgenin kenarı: ~1,25 px uzaktaki dört komşudan biri seçili değilse çizgi.
@@ -214,6 +223,7 @@ vec4 glow(vec2 p) {
     }
   }
   float h = sum / wsum * (uLight > 0.5 ? 0.5 : 0.35);
+  h *= uVariant > 1.5 ? 0.35 : (uVariant > 0.5 ? 0.0 : 1.0);
 
   if (uLight > 0.5) {
     // Siluet kenarı: ~1,5 px içerideki komşulardan biri boşsa kenar grisi.
