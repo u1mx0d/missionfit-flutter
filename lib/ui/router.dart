@@ -12,6 +12,7 @@ import 'auth/login_screen.dart';
 import 'auth/register_screen.dart';
 import 'auth/verify_code_screen.dart';
 import 'auth/welcome_screen.dart';
+import 'calories/calories_screen.dart';
 import 'components/dot_grid.dart';
 import 'components/mf_button.dart';
 import 'onboarding/onboarding_flow.dart';
@@ -121,16 +122,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: '/antrenman', builder: (_, _) => const TrainingScreen())],
           ),
           StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/kalori',
-                builder: (_, _) => const ComingSoonScreen(
-                  title: 'Kalori',
-                  icon: Icons.restaurant,
-                  message: 'Kalori ekranı yakında.',
-                ),
-              ),
-            ],
+            routes: [GoRoute(path: '/kalori', builder: (_, _) => const CaloriesScreen())],
           ),
           StatefulShellBranch(
             routes: [

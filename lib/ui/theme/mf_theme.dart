@@ -50,6 +50,9 @@ class MfTheme extends ThemeExtension<MfTheme> {
     required this.warning,
     required this.danger,
     required this.kcal,
+    required this.macroProtein,
+    required this.macroCarb,
+    required this.macroFat,
     required this.dot,
     required this.gradientTop,
     required this.displayFont,
@@ -76,6 +79,9 @@ class MfTheme extends ThemeExtension<MfTheme> {
   final Color warning;
   final Color danger;
   final Color kcal;
+  final Color macroProtein;
+  final Color macroCarb;
+  final Color macroFat;
   final Color dot;
   final Color? gradientTop;
   final String displayFont;
@@ -96,6 +102,7 @@ class MfTheme extends ThemeExtension<MfTheme> {
       ThemeFamily.canli => dark ? canliDark : canliLight,
     };
     final mono = family == ThemeFamily.mono;
+    final resolvedAccent = dark ? accent.darkTone : accent.lightTone;
     return MfTheme(
       family: family,
       brightness: brightness,
@@ -105,12 +112,21 @@ class MfTheme extends ThemeExtension<MfTheme> {
       border: p.border,
       text: p.text,
       textMuted: p.textMuted,
-      accent: dark ? accent.darkTone : accent.lightTone,
+      accent: resolvedAccent,
       onAccent: dark ? const Color(0xFF0B0B0B) : const Color(0xFFFFFFFF),
       success: p.success,
       warning: p.warning,
       danger: p.danger,
       kcal: p.kcal,
+      macroProtein: mono
+          ? resolvedAccent
+          : (dark ? const Color(0xFF4CC9F0) : const Color(0xFF0077B6)),
+      macroCarb: mono
+          ? (dark ? const Color(0xFFD4D4D4) : const Color(0xFF44403C))
+          : (dark ? const Color(0xFFFFB547) : const Color(0xFFB85D00)),
+      macroFat: mono
+          ? (dark ? const Color(0xFF8A8A8A) : const Color(0xFF78716C))
+          : (dark ? const Color(0xFFF15E6C) : const Color(0xFFD12C48)),
       dot: p.dot,
       // Degrade vurgu renginden türetilir; vurgu değişince zemin de ona uyar.
       gradientTop: p.gradientTop == null
@@ -129,7 +145,14 @@ class MfTheme extends ThemeExtension<MfTheme> {
   }
 
   @override
-  MfTheme copyWith({Color? accent, Color? onAccent, BodyMapStyle? bodyMapStyle}) => MfTheme(
+  MfTheme copyWith({
+    Color? accent,
+    Color? onAccent,
+    BodyMapStyle? bodyMapStyle,
+    Color? macroProtein,
+    Color? macroCarb,
+    Color? macroFat,
+  }) => MfTheme(
     family: family,
     brightness: brightness,
     background: background,
@@ -144,6 +167,9 @@ class MfTheme extends ThemeExtension<MfTheme> {
     warning: warning,
     danger: danger,
     kcal: kcal,
+    macroProtein: macroProtein ?? this.macroProtein,
+    macroCarb: macroCarb ?? this.macroCarb,
+    macroFat: macroFat ?? this.macroFat,
     dot: dot,
     gradientTop: gradientTop,
     displayFont: displayFont,
@@ -177,6 +203,9 @@ class MfTheme extends ThemeExtension<MfTheme> {
       warning: c(warning, other.warning),
       danger: c(danger, other.danger),
       kcal: c(kcal, other.kcal),
+      macroProtein: c(macroProtein, other.macroProtein),
+      macroCarb: c(macroCarb, other.macroCarb),
+      macroFat: c(macroFat, other.macroFat),
       dot: c(dot, other.dot),
       gradientTop: Color.lerp(gradientTop, other.gradientTop, t),
       displayFont: half ? displayFont : other.displayFont,
