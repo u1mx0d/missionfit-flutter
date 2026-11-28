@@ -136,3 +136,25 @@ Kart: cümle + üç sütun; dokununca Kalori sekmesi (bugün).
 ### Görev 9: Telefonda deneme (kullanıcıyla)
 - [ ] `supabase db push` yapıldı mı kontrol; APK `flutter build apk --debug --dart-define-from-file=env.json`; kur.
 - [ ] Kullanıcı: dün ekle/gör, tekrarla, elle giriş, düzenle/sil/geri al, takvim, makro hedefi değiştir, 4 tema. Geri bildirim yeni görev olarak eklenir.
+
+---
+
+## Ek görevler (2026-11-28, telefonda deneme geri bildirimi)
+
+### Görev 10: Akışta dört öğün, şu anki öğün vurgulu, sütundan seçim
+- `lib/ui/calories/meal_flow.dart`: dört öğün (`Meal.values` sırası: kahvaltı, öğle, akşam, atıştırmalık) her zaman görünür. Boş öğün soluk satır: öğün adı + "boş" + "+ ekle" (≥48 dp). Kayıtlı öğünler ilk kayıt saatine göre değil **sabit öğün sırasıyla**.
+- **Şu anki öğün** (`suggestedMealFor(şimdiki dakika)`, yalnızca seçili gün bugünse) dolu ya da boş, parlak: öğün adı vurgu renginde, bloğun solunda ince vurgu çizgisi; sütunda o öğünün dilimi tam opak, diğerleri hafif soluk.
+- **Sütundan seçim:** sütun dört öğün dilimine bölünür (boş öğün en az 14 px'lik ince dilim). Dilime ya da öğün başlığına dokununca o öğün seçilir: dilim vurgu renginde nabız gibi parlar (maketteki seçim gibi, 1,2 sn yavaş nabız; azaltılmış harekette sabit), blok vurgu çerçevesiyle işaretlenir, "+ ekle" öne çıkar ve sayfa o bloğa kayar. Aynı dilime tekrar dokununca seçim kalkar. Seçim yalnızca ekran içi durum (kalıcı değil).
+- Akış sonundaki "+ <sıradaki öğün> ekle" düğmesi kalkar (boş öğün satırları onun yerini alır).
+- Testler: dört öğün başlığı her zaman var; boş öğünde "+ ekle" → `onAdd(meal)`; şu anki öğün vurgulu (`Key('meal-current-<meal>')`); dilime dokununca seçim (`Key('meal-selected-<meal>')`), tekrar dokununca kalkar; azaltılmış harekette animasyon yok.
+
+### Görev 11: Ekle penceresi: açılır son yedikler + kategori ızgarası
+- `lib/domain/food_categories.dart` (yeni): `foodCategoryLabels` (Türkçe ad) ve kategori sırası: balık, et, ana yemek, çorba, baklagil, sebze, meyve, tahıl, ekmek, kahvaltılık, süt-yumurta, kuruyemiş, atıştırmalık, tatlı, fast food, içecek, diğer (`fish, meat, main_dish, soup, legume, vegetable, fruit, grain, bread, breakfast, egg_dairy, nut, snack, dessert, fast_food, drink, other`).
+- `lib/ui/calories/food_category_icons.dart`: kategori → Material çizgi ikon (emoji yok).
+- `FoodQueries.byCategory(String userId, String category)` + `foodsByCategoryProvider`; kişisel yemekler kendi kategorileriyle (varsayılan `other`).
+- Pencere: arama; **"Son yediklerin (n)"** başlığı açılıp kapanır (varsayılan açık, en çok 5 satır görünür + "tümü"); altında **Kategoriler** 4 sütunlu ızgara (ikon + ad, ≥48 dp); kategoriye dokununca pencere içinde o kategorinin listesi (geri oku ile ızgaraya dönüş), satıra dokununca miktar ekranı, "+" tek dokunuşla varsayılan porsiyon. "Dünkü …yi tekrarla" ve "Elle gir" kalır.
+- Testler: son yedikler katlanır/açılır; kategori ızgarası 17 kategori; kategoriye dokununca o kategori yemekleri; geri dönüş.
+
+### Görev 12: Katalog genişletme
+- `saglik-app/supabase/migrations/20261128130000_more_foods.sql`: ~190 yemek, `on conflict (slug) do nothing`; kaynak `draft:usda-fdc` / `draft:estimate` (seed 04 açıklamasıyla aynı). Kullanıcı `db push` onayı verdi (2026-11-28).
+- `lib/data/sync/sync_engine.dart`: `catalogVersion` sabiti; işaretçide saklanır, sürüm değişince katalog 7 gün beklemeden yeniden indirilir. Test: sürüm farkında yeniden indirme.
