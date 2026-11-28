@@ -1,0 +1,108 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/food/food_queries.dart';
+import '../data/food/food_repository.dart';
+import '../domain/calories.dart';
+import '../domain/dates.dart';
+import '../domain/macro_targets.dart';
+import 'profile_controller.dart';
+import 'providers.dart';
+import 'today_provider.dart';
+
+// UI katmanı veri katmanını içe aktaramaz; sorgu ve depo modelleri buradan açılır.
+export '../data/food/food_queries.dart' show FoodItem, FoodQueries, LoggedFood, RecentFood;
+export '../data/food/food_repository.dart' show FoodRepository;
+
+final foodQueriesProvider = Provider<FoodQueries>(
+  (ref) => FoodQueries(ref.watch(databaseProvider), clock: ref.watch(clockProvider)),
+);
+
+final foodRepositoryProvider = Provider<FoodRepository>(
+  (ref) => FoodRepository(
+    ref.watch(databaseProvider),
+    ref.watch(outboxProvider),
+    userId: ref.watch(signedInUserIdProvider),
+    clock: ref.watch(clockProvider),
+  ),
+);
+
+/// Kalori sekmesinde seçili takvim günü; varsayılan profil saat diliminde bugün.
+class SelectedFoodDate extends Notifier<LocalDate> {
+  @override
+  LocalDate build() => ref.watch(todayProvider.select((t) => t.date));
+
+  void select(LocalDate date) => state = date;
+}
+
+final selectedFoodDateProvider = NotifierProvider<SelectedFoodDate, LocalDate>(
+  SelectedFoodDate.new,
+);
+
+/// Seçili günün yemek kayıtları (`loggedAt` sırasıyla).
+final dayFoodsProvider = StreamProvider.autoDispose.family<List<LoggedFood>, LocalDate>((
+  ref,
+  date,
+) {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return Stream.value(const []);
+  return ref.watch(foodQueriesProvider).watchDay(userId, date);
+});
+
+/// `[weekStart, weekStart + 6]` haftasındaki günlerin toplam kalorileri.
+final weekKcalProvider = StreamProvider.autoDispose.family<Map<LocalDate, double>, LocalDate>((
+  ref,
+  weekStart,
+) {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return Stream.value(const {});
+  return ref.watch(foodQueriesProvider).watchKcalByDay(userId, weekStart, addDays(weekStart, 6));
+});
+
+/// Son 30 günde yenilen yemekler (tekil, en son yenen üstte). Yazımlardan sonra yenilenir.
+final recentFoodsProvider = FutureProvider<List<RecentFood>>((ref) {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return const [];
+  return ref.watch(foodQueriesProvider).recents(userId);
+});
+
+/// Katalog ve kişisel yemeklerde Türkçe karakter duyarsız arama.
+final foodSearchProvider = FutureProvider.autoDispose.family<List<FoodItem>, String>((ref, query) {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return const [];
+  return ref.watch(foodQueriesProvider).search(userId, query);
+});
+
+int? _effectiveCalorieTarget(Profile profile, int currentYear) {
+  if (profile.calorieTargetIsManual) return profile.calorieTarget;
+  return calorieTargetForProfile(
+        ProfileForTarget(
+          sex: profile.sex,
+          birthYear: profile.birthYear,
+          heightCm: profile.heightCm,
+          weightKg: profile.weightKg,
+          activityLevel: profile.activityLevel,
+          goal: profile.goal,
+        ),
+        currentYear,
+      )?.target ??
+      profile.calorieTarget;
+}
+
+/// Etkin günlük makro hedefleri (gram): profil elle değerleri kural tabanlı otomatik hedefin
+/// alan bazında üzerine yazılır.
+final macroTargetsProvider = Provider<MacroTargets>((ref) {
+  final profile = ref.watch(profileProvider).value;
+  if (profile == null) return (protein: null, carb: null, fat: null);
+  final year = int.parse(ref.watch(todayProvider.select((t) => t.date)).substring(0, 4));
+  final auto = autoMacroTargets(
+    weightKg: profile.weightKg,
+    calorieTarget: _effectiveCalorieTarget(profile, year),
+    losing: profile.goal == Goal.lose,
+  );
+  return effectiveMacroTargets(
+    auto,
+    protein: profile.proteinTargetG,
+    carb: profile.carbTargetG,
+    fat: profile.fatTargetG,
+  );
+});
