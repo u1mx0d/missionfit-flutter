@@ -201,6 +201,7 @@ class CaloriesScreen extends ConsumerWidget {
                           macroTargets: macroTargets,
                           burnedKcal: burnedKcal,
                           hasEntries: foods.isNotEmpty,
+                          showSentence: false,
                           onSetTarget: () {
                             if (onSetTarget != null) {
                               onSetTarget!();

@@ -213,7 +213,8 @@ void main() {
 
     await _pump(t, foodsByDate: {_todayDate: foods});
 
-    expect(find.text('Bugün 1.650 kcal aldın, hedefe 750 kaldı.'), findsOneWidget);
+    // Konuşan cümle Kalori sekmesinde yok (kullanıcı kararı); Bugün kartında var.
+    expect(find.byKey(const Key('calorie-sentence')), findsNothing);
     expect(find.text('ALINAN'), findsOneWidget);
     expect(find.text('KALAN'), findsOneWidget);
     expect(find.text('HEDEF'), findsOneWidget);
@@ -239,7 +240,7 @@ void main() {
 
     await _pump(t, foodsByDate: {_todayDate: foods}, burnedByDate: {_todayDate: 420});
 
-    expect(find.text('Bugün 1.650 kcal aldın, 420 kcal yaktın, hedefe 750 kaldı.'), findsOneWidget);
+    expect(find.byKey(const Key('calorie-sentence')), findsNothing);
     expect(find.text('750'), findsOneWidget);
   });
 
@@ -262,7 +263,6 @@ void main() {
 
     await _pump(t, foodsByDate: {_todayDate: foods});
 
-    expect(find.text('Hedefi 120 kcal aştın.'), findsOneWidget);
     expect(find.text('AŞIM'), findsOneWidget);
     expect(find.text('KALAN'), findsNothing);
     expect(find.text('120'), findsOneWidget);
@@ -295,7 +295,6 @@ void main() {
       onSetTarget: () => tapped = true,
     );
 
-    expect(find.text('Bugün 300 kcal aldın.'), findsOneWidget);
     expect(find.text('Hedefini belirle'), findsOneWidget);
     await t.tap(find.byKey(const Key('set-target-link')));
     expect(tapped, isTrue);
@@ -323,9 +322,10 @@ void main() {
       profile: _profile(calorieTarget: 2400, weightKg: 80, goal: Goal.lose),
     );
 
-    expect(find.text('Protein 128/160 g'), findsOneWidget);
-    expect(find.text('Karb 170/295 g'), findsOneWidget);
-    expect(find.text('Yağ 52/65 g'), findsOneWidget);
+    expect(find.text('PROTEİN'), findsOneWidget);
+    expect(find.text('128 / 160 g', findRichText: true), findsOneWidget);
+    expect(find.text('170 / 295 g', findRichText: true), findsOneWidget);
+    expect(find.text('52 / 65 g', findRichText: true), findsOneWidget);
   });
 
   testWidgets('şeritte gelecek gün dokunulmaz, geçmiş gün seçilebilir ve Bugün döner', (t) async {
@@ -358,7 +358,7 @@ void main() {
     await t.pumpAndSettle();
     expect(container.read(selectedFoodDateProvider), '2026-11-27');
     expect(find.byKey(const Key('today-button')), findsOneWidget);
-    expect(find.text('Bu gün 1.900 kcal almışsın, hedefin 500 altında.'), findsOneWidget);
+    expect(find.text('1.900'), findsWidgets);
 
     await t.tap(find.byKey(const Key('today-button')));
     await t.pumpAndSettle();

@@ -8,7 +8,7 @@ import '../../domain/nutrition.dart';
 import '../components/dot_grid.dart';
 import '../theme/mf_theme.dart';
 
-/// Konuşan cümle, üç sütun (ALINAN · KALAN/AŞIM · HEDEF) ve makro satırı.
+/// Konuşan cümle (isteğe bağlı), üç sütun (ALINAN · KALAN/AŞIM · HEDEF) ve makro sütunları.
 class CalorieSummary extends StatelessWidget {
   const CalorieSummary({
     super.key,
@@ -20,6 +20,7 @@ class CalorieSummary extends StatelessWidget {
     required this.hasEntries,
     this.onSetTarget,
     this.showMacros = true,
+    this.showSentence = true,
   });
 
   final LocalDate selectedDate;
@@ -30,6 +31,9 @@ class CalorieSummary extends StatelessWidget {
   final bool hasEntries;
   final VoidCallback? onSetTarget;
   final bool showMacros;
+
+  /// Kalori sekmesinde kapalı (kullanıcı: "burada fazla"); Bugün kartında açık.
+  final bool showSentence;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +51,7 @@ class CalorieSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SentenceLine(parts: parts),
+        if (showSentence) _SentenceLine(parts: parts),
         if (summary.target == null)
           Align(
             alignment: Alignment.centerLeft,
@@ -69,12 +73,12 @@ class CalorieSummary extends StatelessWidget {
               ),
             ),
           )
-        else
+        else if (showSentence)
           const SizedBox(height: 14),
         _ThreeColumns(summary: summary),
         if (showMacros) ...[
           const SizedBox(height: 12),
-          _MacroRow(totals: summary.totals, targets: macroTargets),
+          _MacroColumns(totals: summary.totals, targets: macroTargets),
         ],
       ],
     );
@@ -245,85 +249,128 @@ class _StatCell extends StatelessWidget {
   }
 }
 
-class _MacroRow extends StatelessWidget {
-  const _MacroRow({required this.totals, required this.targets});
+/// Makrolar kalori sütunlarıyla aynı dilde: ad, büyük gram, hedef ve ince doluluk çubuğu.
+/// İlk bakışta okunsun diye (kullanıcı geri bildirimi) satır değil üç sütun.
+class _MacroColumns extends StatelessWidget {
+  const _MacroColumns({required this.totals, required this.targets});
   final Totals totals;
   final MacroTargets targets;
 
   @override
   Widget build(BuildContext context) {
     final t = mf(context);
-    final mono = t.family == ThemeFamily.mono;
-    return SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        spacing: 14,
-        runSpacing: 6,
-        alignment: WrapAlignment.spaceBetween,
-        children: [
-          _MacroChip(
-            label: 'Protein',
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: _MacroCell(
+            label: 'PROTEİN',
             grams: totals.protein,
             target: targets.protein,
             color: t.macroProtein,
-            textColor: t.text,
           ),
-          _MacroChip(
-            label: 'Karb',
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: _MacroCell(
+            label: 'KARB',
             grams: totals.carb,
             target: targets.carb,
             color: t.macroCarb,
-            textColor: mono ? t.textMuted : t.text,
           ),
-          _MacroChip(
-            label: 'Yağ',
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: _MacroCell(
+            label: 'YAĞ',
             grams: totals.fat,
             target: targets.fat,
             color: t.macroFat,
-            textColor: mono ? t.textMuted : t.text,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-class _MacroChip extends StatelessWidget {
-  const _MacroChip({
+class _MacroCell extends StatelessWidget {
+  const _MacroCell({
     required this.label,
     required this.grams,
     required this.target,
     required this.color,
-    required this.textColor,
   });
 
   final String label;
   final double grams;
   final int? target;
   final Color color;
-  final Color textColor;
 
   @override
   Widget build(BuildContext context) {
+    final t = mf(context);
+    final mono = t.family == ThemeFamily.mono;
     final g = formatInt(grams);
-    final amount = target == null ? '$g g' : '$g/${formatInt(target!)} g';
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
-        ),
-        const SizedBox(width: 6),
-        // Büyük yazıda dar ekranda taşmasın: satır kırılır.
-        Flexible(
-          child: Text(
-            '$label $amount',
-            style: TextStyle(color: textColor, fontSize: 12, fontWeight: FontWeight.w500),
+    final tg = target;
+    final ratio = tg == null || tg <= 0 ? 0.0 : (grams / tg).clamp(0.0, 1.0);
+    return Semantics(
+      label: tg == null ? '$label $g gram' : '$label $g / ${formatInt(tg)} gram',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: t.textMuted,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 1.6,
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: g,
+                    style: TextStyle(
+                      color: t.text,
+                      fontFamily: mono ? t.numberFont : t.displayFont,
+                      fontSize: 22,
+                      height: 1.05,
+                      fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
+                    ),
+                  ),
+                  TextSpan(
+                    text: tg == null ? ' g' : ' / ${formatInt(tg)} g',
+                    style: TextStyle(color: t.textMuted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: SizedBox(
+              height: 4,
+              child: Stack(
+                children: [
+                  Positioned.fill(child: ColoredBox(color: t.border)),
+                  FractionallySizedBox(
+                    widthFactor: ratio,
+                    child: ColoredBox(color: color),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
