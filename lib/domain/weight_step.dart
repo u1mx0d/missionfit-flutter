@@ -51,3 +51,11 @@ double stepInUnit(double value, int direction, String equipment, WeightUnit unit
 /// Kayıtlı kg'yi kullanıcı biriminde gösterim değerine çevirir (bir kez, ızgaraya oturtarak).
 double shownWeight(double kg, String equipment, WeightUnit unit) =>
     snapToStep(fromKg(kg, unit), equipment, unit);
+
+/// Çift veya tek elde tutulan serbest ağırlıklarda hangi ağırlığın girileceğini söyler;
+/// diğer ekipmanlarda `null`.
+String? perImplementLabel(String equipment) => switch (equipment) {
+  'dumbbell' => 'tek dambıl',
+  'kettlebell' => 'tek kettlebell',
+  _ => null,
+};

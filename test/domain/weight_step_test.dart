@@ -16,6 +16,13 @@ void main() {
     expect(tracksWeight('reps', 'dumbbell'), isFalse);
   });
 
+  test('perImplementLabel', () {
+    expect(perImplementLabel('dumbbell'), 'tek dambıl');
+    expect(perImplementLabel('kettlebell'), 'tek kettlebell');
+    expect(perImplementLabel('barbell'), isNull);
+    expect(perImplementLabel('bodyweight'), isNull);
+  });
+
   test('stepWeight', () {
     expect(stepWeight(60, 1, 'barbell', WeightUnit.kg), 62.5);
     expect(stepWeight(1, -1, 'barbell', WeightUnit.kg), 0);

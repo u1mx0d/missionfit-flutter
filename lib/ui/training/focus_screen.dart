@@ -537,6 +537,7 @@ class _FocusScreenState extends ConsumerState<FocusScreen> with WidgetsBindingOb
             valueText: v.weight == null ? null : formatAmount(v.weight!),
             unit: unit.name,
             noun: 'ağırlığı',
+            hint: perImplementLabel(p.equipment),
             onStep: (d) => _change(
               w,
               p,

@@ -145,6 +145,7 @@ class ValueStepper extends StatelessWidget {
     required this.noun,
     required this.onStep,
     this.onValueTap,
+    this.hint,
     super.key,
   });
 
@@ -161,12 +162,18 @@ class ValueStepper extends StatelessWidget {
   /// Değere dokununca yazarak giriş (isteğe bağlı). null ise değer dokunulmaz.
   final VoidCallback? onValueTap;
 
+  /// Değer satırının altında isteğe bağlı kısa ipucu (ör. "tek dambıl").
+  final String? hint;
+
   @override
   Widget build(BuildContext context) {
     final t = mf(context);
     final mono = _mono(t);
     final step = onStep;
     final tap = onValueTap;
+    final hintText = hint;
+    final hasHint = hintText != null && hintText.isNotEmpty;
+    final baseLabel = '${valueText ?? 'boş'} $unit';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -178,7 +185,7 @@ class ValueStepper extends StatelessWidget {
           ),
           Expanded(
             child: Semantics(
-              label: '${valueText ?? 'boş'} $unit',
+              label: hasHint ? '$baseLabel, $hintText' : baseLabel,
               button: tap != null,
               hint: tap == null ? null : 'Değer girmek için dokun',
               onTap: tap,
@@ -208,6 +215,14 @@ class ValueStepper extends StatelessWidget {
                         unit.toUpperCase(),
                         style: TextStyle(fontSize: 11, letterSpacing: 1.6, color: t.textMuted),
                       ),
+                      if (hasHint)
+                        Text(
+                          hintText,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: t.textMuted),
+                        ),
                     ],
                   ),
                 ),

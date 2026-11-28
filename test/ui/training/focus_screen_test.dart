@@ -48,6 +48,13 @@ const _fly = PlannedExercise(
   targetSets: 3,
   restSeconds: 90,
 );
+const _dbCurl = PlannedExercise(
+  exerciseId: 'db_curl',
+  tracking: 'weight_reps',
+  equipment: 'dumbbell',
+  targetSets: 3,
+  restSeconds: 90,
+);
 
 const _catalog = {
   'bench': ExerciseOption(
@@ -77,6 +84,13 @@ const _catalog = {
     tracking: 'weight_reps',
     equipment: 'cable',
     region: BodyRegion.chest,
+  ),
+  'db_curl': ExerciseOption(
+    id: 'db_curl',
+    nameTr: 'Dambıl Curl',
+    tracking: 'weight_reps',
+    equipment: 'dumbbell',
+    region: BodyRegion.arms,
   ),
 };
 
@@ -743,6 +757,27 @@ void main() {
       await _pump(t, plan: const [_dips]);
       expect(_btn('ağırlığı artır'), findsNothing);
       expect(_btn('tekrarı artır'), findsOneWidget);
+    });
+
+    testWidgets('dambıl hareketinde tek dambıl etiketi görünür; semantikte yer alır', (t) async {
+      final handle = t.ensureSemantics();
+      await _pump(t, plan: const [_dbCurl]);
+      expect(find.text('tek dambıl'), findsOneWidget);
+      expect(
+        t.getSemantics(find.bySemanticsLabel('boş kg, tek dambıl')),
+        matchesSemantics(
+          label: 'boş kg, tek dambıl',
+          hint: 'Değer girmek için dokun',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('barbell hareketinde tek dambıl etiketi yok', (t) async {
+      await _pump(t, plan: const [_bench]);
+      expect(find.text('tek dambıl'), findsNothing);
     });
 
     testWidgets('süre –/+ 5 sn; Başlat sayar, Durdur alana yazar', (t) async {
