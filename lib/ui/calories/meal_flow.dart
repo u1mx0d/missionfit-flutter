@@ -317,7 +317,14 @@ class _FlowColumnState extends State<_FlowColumn> with SingleTickerProviderState
             t.textMuted,
             Color.lerp(t.textMuted, t.border, 0.45)!,
           ]
-        : [t.accent, Color.lerp(t.accent, t.text, 0.35)!, t.macroProtein, t.macroCarb];
+        // Öğün dilimleri vurgu renginin tonları: makro renkleri (mavi = protein…) burada
+        // kullanılmaz, karışmasın.
+        : [
+            t.accent,
+            Color.lerp(t.accent, t.text, 0.35)!,
+            Color.lerp(t.accent, t.background, 0.35)!,
+            Color.lerp(t.accent, t.text, 0.6)!,
+          ];
 
     _syncPulse(active: widget.selectedMeal != null);
 
@@ -886,13 +893,12 @@ class _FilledMealContent extends StatelessWidget {
                     constraints: const BoxConstraints(minHeight: 48),
                     child: Row(
                       children: [
-                        // Büyük yazıda dar ekranda saat sığmazsa kısalsın, satır taşmasın.
-                        Flexible(
+                        // Saat ve kcal sabit genişlikte; çok büyük yazıda satır taşmasın diye
+                        // ölçekleri sınırlanır (ad Expanded kalır, kcal sağa yaslı).
+                        MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.5,
                           child: Text(
                             timeLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.clip,
-                            softWrap: false,
                             style: TextStyle(
                               color: t.textMuted,
                               fontSize: 13,
@@ -912,13 +918,16 @@ class _FilledMealContent extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          kcalLabel,
-                          style: TextStyle(
-                            color: t.text,
-                            fontFamily: mono ? t.numberFont : null,
-                            fontSize: mono ? 16 : 15,
-                            fontWeight: FontWeight.w700,
+                        MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.5,
+                          child: Text(
+                            kcalLabel,
+                            style: TextStyle(
+                              color: t.text,
+                              fontFamily: mono ? t.numberFont : null,
+                              fontSize: mono ? 16 : 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
