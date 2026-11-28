@@ -4,10 +4,12 @@
 /// bölge o an görünmüyorsa maket en iyi göründüğü kareye döner.
 library;
 
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,6 +33,9 @@ const Duration _revealDuration = Duration(milliseconds: 500);
 
 /// Seçili bölge kenarının nabız yarı süresi (tam tur 1,2 sn).
 const Duration _pulseHalf = Duration(milliseconds: 600);
+
+/// Dönüş durduktan sonra keskin kare yüklemeden önceki bekleme süresi (debounce).
+const Duration _hdDebounce = Duration(milliseconds: 150);
 
 class BodyMap extends ConsumerStatefulWidget {
   const BodyMap({
@@ -78,6 +83,11 @@ class BodyMapState extends ConsumerState<BodyMap> with TickerProviderStateMixin 
   bool _introStarted = false;
   ui.FragmentShader? _shader;
   ui.FragmentProgram? _shaderProgram;
+  BodyMapFrames? _frames;
+  ui.Image? _hd;
+  int _hdFrame = -1;
+  Timer? _hdTimer;
+  int _hdReq = 0;
 
   /// Geçerli açı (derece, sarmalanmamış).
   @visibleForTesting
@@ -94,8 +104,57 @@ class BodyMapState extends ConsumerState<BodyMap> with TickerProviderStateMixin 
 
   void _onTick() {
     final f = frameForAngle(_ctrl.value, frames: _frameCount);
-    // Yalnızca kare değişince yeniden çizilir.
-    if (f != _frame) setState(() => _frame = f);
+    // Yalnızca kare değişince yeniden çizilir; durunca keskin kare yüklemesi planlanır.
+    if (f != _frame) {
+      setState(() => _frame = f);
+      _scheduleHd();
+    }
+  }
+
+  /// Bekleyen keskin kare isteğini iptal eder ve yüklü GPU dokusunu bırakır.
+  void _clearHd() {
+    _hdTimer?.cancel();
+    _hdTimer = null;
+    _hdReq++;
+    _hd?.dispose();
+    _hd = null;
+    _hdFrame = -1;
+  }
+
+  /// Kare durunca [_hdDebounce] sonra keskin kare yüklemeyi planlar.
+  void _scheduleHd() {
+    _hdTimer?.cancel();
+    _hdTimer = null;
+    _hdReq++;
+    if (_frames == null) return;
+    if (_hd != null && _hdFrame == _frame) return;
+    final target = _frame;
+    _hdTimer = Timer(_hdDebounce, () {
+      _hdTimer = null;
+      _loadHd(target);
+    });
+  }
+
+  Future<void> _loadHd(int targetFrame) async {
+    final req = ++_hdReq;
+    try {
+      final img = await BodyMapFrames.loadHd(rootBundle, targetFrame);
+      // Widget kapandıysa, daha yeni bir istek/görünüm değişimi olduysa veya kare
+      // değiştiyse geç gelen doku hemen bırakılır.
+      if (!mounted || req != _hdReq || targetFrame != _frame || _frames == null) {
+        img.dispose();
+        return;
+      }
+      final prev = _hd;
+      setState(() {
+        _hd = img;
+        _hdFrame = targetFrame;
+      });
+      // Eski keskin kare yalnızca yenisi state'e girdikten sonra bırakılır.
+      prev?.dispose();
+    } catch (_) {
+      // Varlık yoksa (ör. test ortamı) veya yükleme hata verirse düşük çözünürlük kalır.
+    }
   }
 
   bool get _reduceMotion => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -191,6 +250,8 @@ class BodyMapState extends ConsumerState<BodyMap> with TickerProviderStateMixin 
 
   @override
   void dispose() {
+    _clearHd();
+    _frames = null;
     _ctrl.dispose();
     _pulse.dispose();
     _shader?.dispose();
@@ -207,10 +268,18 @@ class BodyMapState extends ConsumerState<BodyMap> with TickerProviderStateMixin 
 
     Widget child;
     if (frames == null) {
-      // Kareler yüklenirken yerini koruyan boş kutu.
+      if (_frames != null || _hd != null || _hdTimer != null) {
+        _frames = null;
+        _clearHd();
+      }
+      // Kareler yüklenirken veya maket görünmezken yerini koruyan boş kutu.
       child = const SizedBox.expand();
     } else {
       _frameCount = frames.frameCount;
+      if (_frames != frames) {
+        _frames = frames;
+        _scheduleHd();
+      }
       if (!_introStarted) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _maybeStartIntro();
@@ -224,13 +293,14 @@ class BodyMapState extends ConsumerState<BodyMap> with TickerProviderStateMixin 
           if (mounted) _revealSelection(frames);
         });
       }
+      final frameImage = _hd != null && _hdFrame == _frame ? _hd! : frames.images[_frame];
       child = LayoutBuilder(
         builder: (context, c) {
           final size = c.biggest;
           final image = shader == null
               ? ColorFiltered(
                   colorFilter: _packedToGray,
-                  child: RawImage(image: frames.images[_frame], fit: BoxFit.contain),
+                  child: RawImage(image: frameImage, fit: BoxFit.contain),
                 )
               : CustomPaint(
                   size: size,
@@ -238,6 +308,7 @@ class BodyMapState extends ConsumerState<BodyMap> with TickerProviderStateMixin 
                     shader: shader,
                     frames: frames,
                     frame: _frame,
+                    image: frameImage,
                     levels: _levelList(widget.levels),
                     selected: _selectedList(selected),
                     pulse: _pulse,
@@ -360,6 +431,7 @@ class _BodyMapPainter extends CustomPainter {
     required this.shader,
     required this.frames,
     required this.frame,
+    required this.image,
     required this.levels,
     required this.selected,
     required this.pulse,
@@ -369,6 +441,7 @@ class _BodyMapPainter extends CustomPainter {
   final ui.FragmentShader shader;
   final BodyMapFrames frames;
   final int frame;
+  final ui.Image image;
   final List<double> levels;
   final List<double> selected;
   final Animation<double> pulse;
@@ -403,8 +476,8 @@ class _BodyMapPainter extends CustomPainter {
     color(colors.rim);
     shader
       // Aynı paketli doku iki kez bağlanır: ışık bilineer, kimlik en yakın komşu.
-      ..setImageSampler(0, frames.images[frame], filterQuality: FilterQuality.low)
-      ..setImageSampler(1, frames.images[frame], filterQuality: FilterQuality.none);
+      ..setImageSampler(0, image, filterQuality: FilterQuality.low)
+      ..setImageSampler(1, image, filterQuality: FilterQuality.none);
 
     canvas
       ..save()
@@ -415,6 +488,7 @@ class _BodyMapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BodyMapPainter old) =>
+      old.image != image ||
       old.frame != frame ||
       old.frames != frames ||
       old.shader != shader ||

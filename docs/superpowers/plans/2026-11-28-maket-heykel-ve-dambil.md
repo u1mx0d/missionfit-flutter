@@ -71,3 +71,22 @@ Kurallar:
 - [ ] **Adım 3: Uygula.**
 - [ ] **Adım 4: Geçsin.** `flutter test` + `flutter analyze`.
 - [ ] **Adım 5: Commit.** `feat(training): dambıl ağırlığında tek dambıl etiketi`
+
+### Görev 4: Durunca keskin kare (2026-11-28 eki, kullanıcı A seçeneğini seçti)
+
+Neden: figür büyüyünce 360×720 kareler "144p gibi" bulanık. Döndürürken düşük çözünürlüklü 72 kare kalır; dönüş durunca o açının 720×1440 karesi yüklenip yerine geçer. Bellekte en çok bir keskin kare (~4 MB).
+
+**Dosyalar:**
+- Varlık: `assets/body_map_hd/` (`build_body_map.py --height 1440 --out assets/body_map_hd`; shade_NNN.webp, id_NNN.png, manifest.json). `pubspec.yaml` assets listesine eklenir.
+- Değiştir: `lib/ui/components/body_map/body_map_frames.dart`
+- Değiştir: `lib/ui/components/body_map/body_map.dart`
+
+**Arayüzler:**
+- `BodyMapFrames.loadHd(AssetBundle bundle, int frame) → Future<ui.Image>`: `assets/body_map_hd/manifest.json`'dan boyut; aynı paketleme (`_packInIsolate`, `_fromPixels`). Ortak çözme/piksel yardımcıları tekrar edilmez (üst düzey özel fonksiyonlara çıkarılır).
+- `BodyMapState`: `_hd` (ui.Image?), `_hdFrame` (int), `Timer? _hdTimer`, istek sayacı. Kare değişince ve kareler yüklenince 150 ms gecikmeli (debounce) yükleme. Yanıt geldiğinde widget kapanmışsa, istek eskiyse ya da kare değiştiyse görüntü hemen `dispose`. Yeni keskin kare gelince eskisi `dispose`. Maket görünmez olunca (kareler bırakılırken) ve `dispose`'da keskin kare bırakılır, zamanlayıcı iptal.
+- Painter ve shader'sız yol (`RawImage`): `_hdFrame == _frame` ise keskin kare, değilse `frames.images[_frame]`. `shouldRepaint` görüntü değişimini de karşılaştırır. Bölge seçimi (`regionAt`) düşük çözünürlük tablosunu kullanmaya devam eder.
+- Yükleme hata verirse (ör. testte varlık yok) sessizce düşük çözünürlükte kalınır.
+
+- [ ] **Adım 1: Uygula.** Mevcut testler değişmeden geçer.
+- [ ] **Adım 2: Doğrula.** `flutter test` + `flutter analyze`; telefonda durağan karede keskinlik, döndürürken akıcılık, logcat'te hata yok.
+- [ ] **Adım 3: Commit.** `feat(training): maket durunca keskin kare`

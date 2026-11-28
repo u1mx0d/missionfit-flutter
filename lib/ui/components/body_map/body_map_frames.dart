@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const _dir = 'assets/body_map';
+const _hdDir = 'assets/body_map_hd';
 const _shaderAsset = 'shaders/body_map.frag';
 
 class BodyMapFrames {
@@ -54,43 +55,13 @@ class BodyMapFrames {
     final height = manifest['height'] as int;
     final step = (manifest['stepDegrees'] as num).toDouble();
 
-    Future<ui.Image> decode(String path) async {
-      final data = await bundle.load(path);
-      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-      try {
-        return (await codec.getNextFrame()).image;
-      } finally {
-        codec.dispose();
-      }
-    }
-
-    Future<Uint8List> pixels(String path) async {
-      final img = await decode(path);
-      try {
-        final data = await img.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
-        return data!.buffer.asUint8List();
-      } finally {
-        img.dispose();
-      }
-    }
-
-    Future<(ui.Image, Uint8List, Uint32List)> frame(int i) async {
-      final n = i.toString().padLeft(3, '0');
-      final (shade, id) = await (pixels('$_dir/shade_$n.webp'), pixels('$_dir/id_$n.png')).wait;
-      // Piksel paketleme (kare başına ~260 bin piksel) ana isolate'ı kilitlemesin diye
-      // ayrı isolate'ta yapılır; ilk açılışta takılma olmaz.
-      final (packed, nibbles, counts) = await _packInIsolate(shade, id, width * height);
-      final image = await _fromPixels(packed, width, height);
-      return (image, nibbles, counts);
-    }
-
     // Sınırlı eşzamanlılık: en çok [loadConcurrency] kare aynı anda.
     final results = List<(ui.Image, Uint8List, Uint32List)?>.filled(count, null);
     var next = 0;
     Future<void> worker() async {
       while (next < count) {
         final i = next++;
-        results[i] = await frame(i);
+        results[i] = await _loadPackedFrame(bundle, _dir, i, width, height);
       }
     }
 
@@ -112,10 +83,16 @@ class BodyMapFrames {
     );
   }
 
-  static Future<ui.Image> _fromPixels(Uint8List bytes, int w, int h) {
-    final c = Completer<ui.Image>();
-    ui.decodeImageFromPixels(bytes, w, h, ui.PixelFormat.rgba8888, c.complete);
-    return c.future;
+  /// Durunca gösterilmek üzere verilen karenin yüksek çözünürlüklü dokusunu yükler.
+  static Future<ui.Image> loadHd(AssetBundle bundle, int frame) async {
+    final manifest =
+        jsonDecode(await bundle.loadString('$_hdDir/manifest.json')) as Map<String, dynamic>;
+    final count = manifest['frames'] as int;
+    final width = manifest['width'] as int;
+    final height = manifest['height'] as int;
+    final f = ((frame % count) + count) % count;
+    final (image, _, _) = await _loadPackedFrame(bundle, _hdDir, f, width, height);
+    return image;
   }
 
   int _idAt(int frame, int x, int y) {
@@ -197,6 +174,50 @@ class BodyMapFrames {
 // görüntü listesi gibi gönderilemeyen yerel değişkenlerini değil).
 Future<(Uint8List, Uint8List, Uint32List)> _packInIsolate(Uint8List shade, Uint8List id, int px) =>
     Isolate.run(() => packFramePixels(shade, id, px));
+
+Future<ui.Image> _decodeAssetImage(AssetBundle bundle, String path) async {
+  final data = await bundle.load(path);
+  final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+  try {
+    return (await codec.getNextFrame()).image;
+  } finally {
+    codec.dispose();
+  }
+}
+
+Future<Uint8List> _assetPixels(AssetBundle bundle, String path) async {
+  final img = await _decodeAssetImage(bundle, path);
+  try {
+    final data = await img.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
+    return data!.buffer.asUint8List();
+  } finally {
+    img.dispose();
+  }
+}
+
+Future<(ui.Image, Uint8List, Uint32List)> _loadPackedFrame(
+  AssetBundle bundle,
+  String dir,
+  int frame,
+  int width,
+  int height,
+) async {
+  final n = frame.toString().padLeft(3, '0');
+  final (shade, id) = await (
+    _assetPixels(bundle, '$dir/shade_$n.webp'),
+    _assetPixels(bundle, '$dir/id_$n.png'),
+  ).wait;
+  // Piksel paketleme ana isolate'ı kilitlemesin diye ayrı isolate'ta yapılır.
+  final (packed, nibbles, counts) = await _packInIsolate(shade, id, width * height);
+  final image = await _fromPixels(packed, width, height);
+  return (image, nibbles, counts);
+}
+
+Future<ui.Image> _fromPixels(Uint8List bytes, int w, int h) {
+  final c = Completer<ui.Image>();
+  ui.decodeImageFromPixels(bytes, w, h, ui.PixelFormat.rgba8888, c.complete);
+  return c.future;
+}
 
 /// Dinleyici kalmayınca bu süre sonra kareler bırakılır (sekmeler arası hızlı geçişte
 /// yeniden çözmemek için).

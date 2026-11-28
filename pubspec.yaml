@@ -85,6 +85,7 @@ flutter:
 
   assets:
     - assets/body_map/
+    - assets/body_map_hd/
 
   shaders:
     - shaders/body_map.frag
