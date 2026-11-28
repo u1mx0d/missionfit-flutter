@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/active_workout.dart';
+import '../domain/records.dart';
 import '../domain/week.dart';
 import 'profile_controller.dart';
 import 'providers.dart' show notificationServiceProvider;
@@ -147,6 +148,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
       if (!w.sets.any((x) => x.id == s.id)) return;
       await _repo.deleteSet(s);
       state = AsyncData(w.removeSet(s.id));
+      ref.read(recordBannerProvider.notifier).clear();
     }),
   );
 
@@ -178,6 +180,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
     final profile = await ref.read(profileProvider.future);
     final r = await _repo.finish(w, bodyWeightKg: profile?.weightKg);
     _clearDrafts();
+    ref.read(recordBannerProvider.notifier).clear();
     await _cancelRest();
     // Sonraki antrenmanın "geçen sefer"i, geçmişi, rekorları ve son antrenmanlar listesi yenilensin.
     ref.invalidate(lastSessionSetsProvider);
@@ -192,6 +195,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
     final w = await _current();
     await _repo.discard(w.sessionId);
     _clearDrafts();
+    ref.read(recordBannerProvider.notifier).clear();
     await _cancelRest();
     state = const AsyncData(null);
   });
@@ -244,3 +248,19 @@ class FocusDrafts extends Notifier<Map<String, FocusDraft>> {
 }
 
 final focusDraftsProvider = NotifierProvider<FocusDrafts, Map<String, FocusDraft>>(FocusDrafts.new);
+
+/// Son "Seti tamamla"da kırılan rekor; dinlenme ekranı gösterir.
+class RecordBanner extends Notifier<RecordBreak?> {
+  @override
+  RecordBreak? build() => null;
+
+  void show(RecordBreak r) {
+    if (ref.mounted) state = r;
+  }
+
+  void clear() {
+    if (ref.mounted && state != null) state = null;
+  }
+}
+
+final recordBannerProvider = NotifierProvider<RecordBanner, RecordBreak?>(RecordBanner.new);

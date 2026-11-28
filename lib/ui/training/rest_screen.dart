@@ -6,12 +6,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/active_workout_controller.dart';
+import '../../app/profile_controller.dart';
 import '../../app/rest_timer.dart';
 import '../../app/today_provider.dart' show clockProvider;
+import '../../app/workout_providers.dart';
+import '../../domain/format.dart';
+import '../../domain/records.dart';
 import '../../domain/turkish_text.dart';
+import '../../domain/units.dart';
+import '../../domain/weight_step.dart';
 import '../components/dot_grid.dart';
 import '../theme/mf_theme.dart';
-import 'focus_steppers.dart' show formatSeconds;
 
 /// Dinlenme ekranı: odak modunun üstünde tam ekran açılır. Büyük geri sayım
 /// (Mono: 60 noktalı halka, Canlı: yeşil halka), ±15 sn, sıradaki set, Atla.
@@ -28,6 +33,7 @@ class RestScreen extends ConsumerWidget {
     final rest = ref.watch(restTimerProvider);
     if (rest == null) return const SizedBox.shrink();
     final w = ref.watch(activeWorkoutControllerProvider).value;
+    final banner = ref.watch(recordBannerProvider);
     final timer = ref.read(restTimerProvider.notifier);
     String up(String s) => mono ? turkishUpper(s) : s;
 
@@ -76,6 +82,12 @@ class RestScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (banner != null && banner.exerciseId == rest.exerciseId) ...[
+                          const SizedBox(height: 8),
+                          Center(
+                            child: _RecordBanner(key: const Key('rest-record'), record: banner),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         Center(child: _RestClock(rest: rest)),
                         const SizedBox(height: 12),
@@ -435,6 +447,135 @@ class _NextCard extends ConsumerWidget {
             style: TextStyle(color: t.text, fontSize: 16, fontWeight: FontWeight.w700),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Dinlenme saatinin üstündeki tek satırlık kişisel rekor rozeti.
+class _RecordBanner extends ConsumerStatefulWidget {
+  const _RecordBanner({required this.record, super.key});
+
+  final RecordBreak record;
+
+  @override
+  ConsumerState<_RecordBanner> createState() => _RecordBannerState();
+}
+
+class _RecordBannerState extends ConsumerState<_RecordBanner> with SingleTickerProviderStateMixin {
+  static final _blink = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.3), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: 0.3, end: 1.0), weight: 1),
+  ]);
+
+  static final _glow = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 2),
+  ]);
+
+  late final AnimationController _ctrl;
+  bool? _reduced;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 600));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    if (reduced == _reduced) return;
+    _reduced = reduced;
+    if (reduced) {
+      _ctrl.stop();
+      _ctrl.value = 1.0;
+    } else {
+      _ctrl.forward(from: 0);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_RecordBanner old) {
+    super.didUpdateWidget(old);
+    if (old.record != widget.record && !(_reduced ?? false)) {
+      _ctrl.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mf(context);
+    final mono = t.family == ThemeFamily.mono;
+    final r = widget.record;
+    final info = ref.watch(exerciseInfoProvider(r.exerciseId)).value;
+    final w = ref.watch(activeWorkoutControllerProvider).value;
+    final unit = ref.watch(profileProvider.select((p) => p.value?.units)) ?? WeightUnit.kg;
+    final equipment =
+        info?.equipment ??
+        w?.plan.where((p) => p.exerciseId == r.exerciseId).firstOrNull?.equipment ??
+        'barbell';
+    final valueText = switch (r.metric) {
+      RecordMetric.reps => '${r.value.round()} tekrar',
+      RecordMetric.duration => formatSeconds(r.value.round()),
+      RecordMetric.weight => '${formatAmount(shownWeight(r.value, equipment, unit))} ${unit.name}',
+    };
+    final label = 'YENİ REKOR · ${info?.nameTr ?? '…'} $valueText';
+
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, child) {
+        if (mono) {
+          return Opacity(opacity: _blink.evaluate(_ctrl), child: child);
+        }
+        final g = _glow.evaluate(_ctrl);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            color: t.accent.withValues(alpha: 0.14 + 0.22 * g),
+            boxShadow: g > 0
+                ? [
+                    BoxShadow(
+                      color: t.accent.withValues(alpha: 0.4 * g),
+                      blurRadius: 16 * g,
+                      spreadRadius: 1 * g,
+                    ),
+                  ]
+                : null,
+          ),
+          child: child,
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: mono
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                color: t.surface,
+                border: Border.all(color: t.accent),
+              )
+            : null,
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: mono ? t.displayFont : t.bodyFont,
+            color: t.text,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            letterSpacing: mono ? 0.6 : 0.2,
+          ),
+        ),
       ),
     );
   }

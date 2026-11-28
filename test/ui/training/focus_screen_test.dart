@@ -13,6 +13,7 @@ import 'package:missionfit/app/workout_providers.dart';
 import 'package:missionfit/domain/active_workout.dart';
 import 'package:missionfit/domain/muscle_coverage.dart';
 import 'package:missionfit/domain/progression.dart';
+import 'package:missionfit/domain/records.dart';
 import 'package:missionfit/domain/units.dart';
 import 'package:missionfit/ui/theme/accents.dart';
 import 'package:missionfit/ui/theme/app_theme.dart';
@@ -164,10 +165,18 @@ class _FakeRepo extends Fake implements WorkoutRepository {
 }
 
 class _FakeQueries extends Fake implements WorkoutQueries {
-  _FakeQueries(this.benchLast, [this.histories = const {}, this.historyLoader]);
+  _FakeQueries(
+    this.benchLast, [
+    this.histories = const {},
+    this.historyLoader,
+    this.exerciseSetsMap = const {},
+    this.failExerciseSets = false,
+  ]);
   final List<LoggedSet> benchLast;
   final Map<String, ExerciseHistory> histories;
   final Future<ExerciseHistory> Function(String exerciseId)? historyLoader;
+  final Map<String, List<LoggedSet>> exerciseSetsMap;
+  final bool failExerciseSets;
 
   @override
   Future<Map<String, ExerciseOption>> exercisesByIds(Iterable<String> ids) async => {
@@ -194,6 +203,16 @@ class _FakeQueries extends Fake implements WorkoutQueries {
       return ExerciseHistory(last: benchLast, lastAt: _t0.subtract(const Duration(days: 3)));
     }
     return ExerciseHistory.empty;
+  }
+
+  @override
+  Future<List<LoggedSet>> exerciseSets(
+    String userId,
+    String exerciseId, {
+    String? excludingSessionId,
+  }) async {
+    if (failExerciseSets) throw StateError('okuma hatası');
+    return exerciseSetsMap[exerciseId] ?? const [];
   }
 
   @override
@@ -241,6 +260,8 @@ Future<_Ctx> _pump(
   List<LoggedSet>? benchLast,
   Map<String, ExerciseHistory> histories = const {},
   Future<ExerciseHistory> Function(String exerciseId)? historyLoader,
+  Map<String, List<LoggedSet>> exerciseSets = const {},
+  bool failExerciseSets = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -289,7 +310,13 @@ Future<_Ctx> _pump(
       ),
       workoutRepositoryProvider.overrideWithValue(repo),
       workoutQueriesProvider.overrideWithValue(
-        _FakeQueries(benchLast ?? _benchLast, histories, historyLoader),
+        _FakeQueries(
+          benchLast ?? _benchLast,
+          histories,
+          historyLoader,
+          exerciseSets,
+          failExerciseSets,
+        ),
       ),
       screenAwakeProvider.overrideWithValue(awake),
       onSetCompletedProvider.overrideWithValue(completed.add),
@@ -995,6 +1022,89 @@ void main() {
       await t.pumpAndSettle();
       expect(_value(t, 'reps'), '1');
       expect(find.text('Geçen sefer 8 · bugün 9 dene'), findsOneWidget);
+    });
+  });
+
+  group('Rekor kutlaması', () {
+    ExerciseHistory dips11History() => ExerciseHistory(
+      last: [_set('dips', 1, kg: null, reps: 11)],
+      previous: [_set('dips', 1, kg: null, reps: 11)],
+      lastAt: _t0.subtract(const Duration(days: 3)),
+    );
+
+    testWidgets('geçmiş en iyi 11, kutuda 12: banner dolar ve 120 ms arayla iki heavyImpact', (
+      t,
+    ) async {
+      final ctx = await _pump(
+        t,
+        plan: const [_dips],
+        histories: {'dips': dips11History()},
+        exerciseSets: {
+          'dips': [_set('dips', 1, kg: null, reps: 11)],
+        },
+      );
+      expect(_value(t, 'reps'), '12');
+
+      await t.tap(_complete);
+      await t.pump();
+      await t.pump();
+
+      final banner = ctx.container.read(recordBannerProvider);
+      expect(banner, isNotNull);
+      expect(banner!.exerciseId, 'dips');
+      expect(banner.metric, RecordMetric.reps);
+      expect(banner.value, 12);
+      expect(banner.previous, 11);
+      expect(ctx.haptics, ['HapticFeedbackType.heavyImpact']);
+
+      await t.pump(const Duration(milliseconds: 120));
+      expect(ctx.haptics, ['HapticFeedbackType.heavyImpact', 'HapticFeedbackType.heavyImpact']);
+      await t.pumpAndSettle();
+    });
+
+    testWidgets('eşitlik rekor değildir: banner null, lightImpact', (t) async {
+      final ctx = await _pump(
+        t,
+        plan: const [_dips],
+        histories: {'dips': dips11History()},
+        exerciseSets: {
+          'dips': [_set('dips', 1, kg: null, reps: 11)],
+        },
+      );
+      await t.tap(_btn('tekrarı azalt'));
+      await t.pump();
+      expect(_value(t, 'reps'), '11');
+
+      await t.tap(_complete);
+      await t.pumpAndSettle();
+
+      expect(ctx.container.read(recordBannerProvider), isNull);
+      expect(ctx.haptics, ['HapticFeedbackType.lightImpact']);
+    });
+
+    testWidgets('sağlayıcı hata verirse sessizce clear, set yine yazılır', (t) async {
+      final ctx = await _pump(t, plan: const [_dips], failExerciseSets: true);
+      ctx.container
+          .read(recordBannerProvider.notifier)
+          .show(
+            const RecordBreak(
+              exerciseId: 'dips',
+              setId: 'old',
+              metric: RecordMetric.reps,
+              value: 10,
+              previous: 9,
+            ),
+          );
+      await t.tap(_btn('tekrarı artır'));
+      await t.pump();
+
+      await t.tap(_complete);
+      await t.pumpAndSettle();
+
+      expect(t.takeException(), isNull);
+      expect(ctx.repo.active!.sets, hasLength(1));
+      expect(ctx.container.read(recordBannerProvider), isNull);
+      expect(ctx.haptics, ['HapticFeedbackType.lightImpact']);
     });
   });
 }

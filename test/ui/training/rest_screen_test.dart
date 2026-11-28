@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:missionfit/app/active_workout_controller.dart';
 import 'package:missionfit/app/profile_controller.dart';
 import 'package:missionfit/app/providers.dart';
 import 'package:missionfit/app/rest_timer.dart';
@@ -14,6 +15,7 @@ import 'package:missionfit/app/workout_providers.dart';
 import 'package:missionfit/domain/active_workout.dart';
 import 'package:missionfit/domain/muscle_coverage.dart';
 import 'package:missionfit/domain/progression.dart';
+import 'package:missionfit/domain/records.dart';
 import 'package:missionfit/ui/theme/accents.dart';
 import 'package:missionfit/ui/theme/app_theme.dart';
 import 'package:missionfit/ui/theme/mf_theme.dart';
@@ -138,6 +140,13 @@ class _FakeQueries extends Fake implements WorkoutQueries {
     String exerciseId, {
     String? excludingSessionId,
   }) async => histories[exerciseId] ?? ExerciseHistory.empty;
+
+  @override
+  Future<List<LoggedSet>> exerciseSets(
+    String userId,
+    String exerciseId, {
+    String? excludingSessionId,
+  }) async => const [];
 }
 
 class _FakeAwake implements ScreenAwake {
@@ -281,8 +290,13 @@ Future<_Ctx> _pump(
   return _Ctx(c, repo, notifications, clock, haptics);
 }
 
-Future<void> _startRest(WidgetTester t, _Ctx ctx, [int seconds = 90]) async {
-  final f = ctx.container.read(restTimerProvider.notifier).start('bench', seconds);
+Future<void> _startRest(
+  WidgetTester t,
+  _Ctx ctx, [
+  int seconds = 90,
+  String exerciseId = 'bench',
+]) async {
+  final f = ctx.container.read(restTimerProvider.notifier).start(exerciseId, seconds);
   await t.pump();
   await t.pump();
   await f;
@@ -626,5 +640,67 @@ void main() {
       // Halkanın yanık noktaları sönüklerden ayrışır (renk + boyut).
       expect(contrastRatio(th.accent, th.background), greaterThanOrEqualTo(3), reason: '$b');
     }
+  });
+
+  group('Rekor rozeti', () {
+    const dipsPr = RecordBreak(
+      exerciseId: 'dips',
+      setId: 's-1',
+      metric: RecordMetric.reps,
+      value: 12,
+      previous: 11,
+    );
+
+    testWidgets('aynı hareket için görünür ve metni doğru', (t) async {
+      final ctx = await _pump(t, family: ThemeFamily.mono);
+      ctx.container.read(recordBannerProvider.notifier).show(dipsPr);
+      await _startRest(t, ctx, 60, 'dips');
+      await t.pump(const Duration(milliseconds: 600));
+
+      expect(find.byKey(const Key('rest-record')), findsOneWidget);
+      expect(_text('YENİ REKOR · Dips 12 tekrar'), findsOneWidget);
+    });
+
+    testWidgets('farklı harekette rozet görünmez', (t) async {
+      final ctx = await _pump(t);
+      ctx.container.read(recordBannerProvider.notifier).show(dipsPr);
+      await _startRest(t, ctx, 90, 'bench');
+
+      expect(find.byKey(const Key('rest-record')), findsNothing);
+    });
+
+    testWidgets('disableAnimations ile de sabit görünür', (t) async {
+      final ctx = await _pump(t, family: ThemeFamily.mono, reduceMotion: true);
+      ctx.container.read(recordBannerProvider.notifier).show(dipsPr);
+      await _startRest(t, ctx, 60, 'dips');
+      await t.pump();
+
+      expect(find.byKey(const Key('rest-record')), findsOneWidget);
+      expect(_text('YENİ REKOR · Dips 12 tekrar'), findsOneWidget);
+      final op = t.widget<Opacity>(
+        find.descendant(of: find.byKey(const Key('rest-record')), matching: find.byType(Opacity)),
+      );
+      expect(op.opacity, 1.0);
+    });
+
+    testWidgets('ağırlık rekorunu doğru biçimler', (t) async {
+      final ctx = await _pump(t);
+      ctx.container
+          .read(recordBannerProvider.notifier)
+          .show(
+            const RecordBreak(
+              exerciseId: 'bench',
+              setId: 's-2',
+              metric: RecordMetric.weight,
+              value: 65,
+              previous: 62.5,
+            ),
+          );
+      await _startRest(t, ctx, 90, 'bench');
+      await t.pump(const Duration(milliseconds: 600));
+
+      expect(find.byKey(const Key('rest-record')), findsOneWidget);
+      expect(_text('YENİ REKOR · Bench Press 65 kg'), findsOneWidget);
+    });
   });
 }

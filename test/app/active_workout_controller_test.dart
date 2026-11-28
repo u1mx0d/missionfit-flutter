@@ -9,6 +9,7 @@ import 'package:missionfit/app/workout_providers.dart';
 import 'package:missionfit/data/sync/outbox.dart';
 import 'package:missionfit/data/db/database.dart';
 import 'package:missionfit/domain/active_workout.dart';
+import 'package:missionfit/domain/records.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 
@@ -358,5 +359,46 @@ void main() {
     await ctl().start(const [bench]);
     await ctl().discard();
     expect(notifications.cancels, 2);
+  });
+
+  test('undo, discard ve finish recordBannerProvider\'ı temizler; editSet dokunmaz', () async {
+    await c.read(activeWorkoutControllerProvider.future);
+    await ctl().start(const [bench]);
+    final a = await ctl().completeSet(const SetValues(weightKg: 60, reps: 8));
+    const banner = RecordBreak(
+      exerciseId: 'bench',
+      setId: 's',
+      metric: RecordMetric.weight,
+      value: 60,
+      previous: 55,
+    );
+    c.read(recordBannerProvider.notifier).show(banner);
+    expect(c.read(recordBannerProvider), banner);
+
+    await ctl().editSet(
+      LoggedSet(
+        id: a.id,
+        exerciseId: a.exerciseId,
+        exerciseOrder: a.exerciseOrder,
+        setIndex: a.setIndex,
+        reps: 9,
+        weightKg: 60,
+        completedAt: a.completedAt,
+      ),
+    );
+    expect(c.read(recordBannerProvider), banner);
+
+    await ctl().undo(a);
+    expect(c.read(recordBannerProvider), isNull);
+
+    await ctl().completeSet(const SetValues(weightKg: 62.5, reps: 8));
+    c.read(recordBannerProvider.notifier).show(banner);
+    await ctl().finish();
+    expect(c.read(recordBannerProvider), isNull);
+
+    await ctl().start(const [bench]);
+    c.read(recordBannerProvider.notifier).show(banner);
+    await ctl().discard();
+    expect(c.read(recordBannerProvider), isNull);
   });
 }

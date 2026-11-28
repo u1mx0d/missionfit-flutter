@@ -15,6 +15,7 @@ import '../../app/workout_providers.dart';
 import '../../domain/active_workout.dart';
 import '../../domain/feedback.dart' show regionLabels;
 import '../../domain/progression.dart';
+import '../../domain/records.dart';
 import '../../domain/turkish_text.dart';
 import '../../domain/units.dart';
 import '../../domain/value_input.dart';
@@ -48,6 +49,7 @@ class _FocusScreenState extends ConsumerState<FocusScreen> with WidgetsBindingOb
   bool _busy = false;
   bool _askingFinish = false;
   bool _restored = false;
+  Timer? _recordHapticTimer;
 
   ActiveWorkoutController get _ctl => ref.read(activeWorkoutControllerProvider.notifier);
 
@@ -68,6 +70,7 @@ class _FocusScreenState extends ConsumerState<FocusScreen> with WidgetsBindingOb
 
   @override
   void dispose() {
+    _recordHapticTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_awake.disable());
     super.dispose();
@@ -168,6 +171,28 @@ class _FocusScreenState extends ConsumerState<FocusScreen> with WidgetsBindingOb
     }
   }
 
+  Future<bool> _checkRecord(PlannedExercise p, LoggedSet s, List<LoggedSet> todaySets) async {
+    final banner = ref.read(recordBannerProvider.notifier);
+    try {
+      final history = await ref.read(exerciseSetsProvider(p.exerciseId).future);
+      final prior = [
+        ...history,
+        for (final x in todaySets)
+          if (x.exerciseId == p.exerciseId && x.id != s.id) x,
+      ];
+      final br = brokenRecord(s, prior, recordMetricFor(p.tracking, p.equipment));
+      if (br != null) {
+        banner.show(br);
+        return true;
+      }
+      banner.clear();
+      return false;
+    } catch (_) {
+      banner.clear();
+      return false;
+    }
+  }
+
   Future<void> _complete(PlannedExercise p, FocusDraft v) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -188,8 +213,20 @@ class _FocusScreenState extends ConsumerState<FocusScreen> with WidgetsBindingOb
           durationSeconds: duration ? v.durationSeconds : null,
         ),
       );
-      unawaited(HapticFeedback.lightImpact());
+      final todaySets =
+          ref.read(activeWorkoutControllerProvider).value?.sets ?? const <LoggedSet>[];
+      final isRecord = await _checkRecord(p, s, todaySets);
       if (!mounted) return;
+      if (isRecord) {
+        unawaited(HapticFeedback.heavyImpact());
+        _recordHapticTimer?.cancel();
+        _recordHapticTimer = Timer(
+          const Duration(milliseconds: 120),
+          () => unawaited(HapticFeedback.heavyImpact()),
+        );
+      } else {
+        unawaited(HapticFeedback.lightImpact());
+      }
       ref.read(onSetCompletedProvider)(p.exerciseId);
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
