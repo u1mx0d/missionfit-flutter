@@ -115,3 +115,10 @@ Modüller aynı kalıyor:
 - Spec `docs/superpowers/specs/2026-11-28-asama-3-kalori-design.md` (onaylı). Plan `docs/superpowers/plans/2026-11-28-asama-3-kalori.md` (9 görev; Antigravity yazar, Claude inceler).
 - İlke (kullanıcı): "İnsan uygulamaya grafik okumak için değil durumunu takip etmek için bakar"; ekranda tek grafik (akış sütunu).
 - Görev 2 sunucuya sütun ekliyor: `supabase db push` kullanıcı onayıyla, APK'dan önce.
+
+## 2026-11-28 gece: Aşama 3 kodu bitti, telefonda görsel onay alındı (KALDIĞIN YER)
+- Plan görevleri 1-8 + ek 10-12 tamam ve push'landı (son `b4f7aba`, 991 test). Sunucuya iki migration uygulandı: `20261128120000_macro_targets`, `20261128130000_more_foods` (226 yemek, katalog 385). İstemci `catalogVersion = '2'` ile kataloğu hemen yeniler.
+- Telefondaki geri bildirimle yapılanlar: Kalori sekmesinde cümle yok (yalnız Bugün kartı); makrolar üç sütun, ortalı, kaloriden küçük; kalori çubuğu; öğün başına renkli P/K/Y; dört öğün her zaman görünür, şu anki öğün vurgulu, sütundan seçim (nabız); ekleme penceresinde açılır son yedikler + 17 kategori ızgarası; öğün adları büyük; **iki temada tek renk kuralı** (protein vurgu, karb/yağ nötr). Kullanıcı Mono'yu "tam istediğim gibi", Canlı'yı "bu hali ile onaylıyorum" dedi.
+- **Görev 9'da henüz denenmeyenler:** kategoriler ve yeni yemekler aramada, elle giriş, düzenle/sil/geri al, dünkü öğünü tekrarla, takvim, Beslenme hedeflerim.
+- Telefon bağlantısı notu: Nothing'de Developer options kendiliğinden kapanabiliyor → USB debugging de kapanır, izin penceresi çıkmaz. Ayarlarda "Build number" ara, 7 kez dokun.
+- Sonraki büyük adım: **Aşama 4 (Görevler)** beyin fırtınası.
