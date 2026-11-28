@@ -131,16 +131,17 @@ void main() {
   });
 
   group('tema', () {
-    test('Mono → dots, Canlı → glow; copyWith ve lerp korur', () {
+    test('Mono ve Canlı → glow; copyWith ve lerp dots↔glow korur', () {
       for (final b in Brightness.values) {
         final mono = MfTheme.build(ThemeFamily.mono, b, AccentColor.kirmizi);
         final canli = MfTheme.build(ThemeFamily.canli, b, AccentColor.yesil);
-        expect(mono.bodyMapStyle, BodyMapStyle.dots);
+        expect(mono.bodyMapStyle, BodyMapStyle.glow);
         expect(canli.bodyMapStyle, BodyMapStyle.glow);
-        expect(mono.copyWith().bodyMapStyle, BodyMapStyle.dots);
-        expect(mono.copyWith(bodyMapStyle: BodyMapStyle.glow).bodyMapStyle, BodyMapStyle.glow);
-        expect(mono.lerp(canli, 0.2).bodyMapStyle, BodyMapStyle.dots);
-        expect(mono.lerp(canli, 0.8).bodyMapStyle, BodyMapStyle.glow);
+        expect(mono.copyWith().bodyMapStyle, BodyMapStyle.glow);
+        final dots = mono.copyWith(bodyMapStyle: BodyMapStyle.dots);
+        expect(dots.bodyMapStyle, BodyMapStyle.dots);
+        expect(dots.lerp(canli, 0.2).bodyMapStyle, BodyMapStyle.dots);
+        expect(dots.lerp(canli, 0.8).bodyMapStyle, BodyMapStyle.glow);
       }
     });
   });

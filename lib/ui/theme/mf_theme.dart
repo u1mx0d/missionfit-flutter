@@ -19,7 +19,7 @@ enum CardStyle { flat, gradient }
 /// Kalori özeti: Canlı'da halka, Mono'da büyük nokta-matris sayı + çubuk.
 enum CalorieView { ring, bigNumberBar }
 
-/// Antrenman maketi: Mono'da nokta-matris, Canlı'da parlayan heykel.
+/// Antrenman maketi stili (her iki aile de heykel kullanır; `dots` eski deney için tutulur).
 enum BodyMapStyle { dots, glow }
 
 ThemeFamily familyFromString(String? value) =>
@@ -124,7 +124,7 @@ class MfTheme extends ThemeExtension<MfTheme> {
       cardStyle: mono ? CardStyle.flat : CardStyle.gradient,
       dotGridBackground: mono,
       calorieView: mono ? CalorieView.bigNumberBar : CalorieView.ring,
-      bodyMapStyle: mono ? BodyMapStyle.dots : BodyMapStyle.glow,
+      bodyMapStyle: BodyMapStyle.glow,
     );
   }
 
