@@ -118,15 +118,11 @@ class MfTheme extends ThemeExtension<MfTheme> {
       warning: p.warning,
       danger: p.danger,
       kcal: p.kcal,
-      macroProtein: mono
-          ? resolvedAccent
-          : (dark ? const Color(0xFF4CC9F0) : const Color(0xFF0077B6)),
-      macroCarb: mono
-          ? (dark ? const Color(0xFFD4D4D4) : const Color(0xFF44403C))
-          : (dark ? const Color(0xFFFFB547) : const Color(0xFFB85D00)),
-      macroFat: mono
-          ? (dark ? const Color(0xFF8A8A8A) : const Color(0xFF78716C))
-          : (dark ? const Color(0xFFF15E6C) : const Color(0xFFD12C48)),
+      // İki ailede de tek renk kuralı (kullanıcı: Mono'nun uyumu Canlı'ya da gelsin):
+      // protein vurgu rengi, karb ve yağ iki nötr ton.
+      macroProtein: resolvedAccent,
+      macroCarb: dark ? const Color(0xFFD4D4D4) : const Color(0xFF44403C),
+      macroFat: dark ? const Color(0xFF8A8A8A) : const Color(0xFF78716C),
       dot: p.dot,
       // Degrade vurgu renginden türetilir; vurgu değişince zemin de ona uyar.
       gradientTop: p.gradientTop == null

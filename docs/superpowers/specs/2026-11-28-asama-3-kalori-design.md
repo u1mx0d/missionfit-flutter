@@ -90,6 +90,7 @@ Kullanıcı kalori takibini her gün kullanmak istiyor ama eski uygulamada ekran
 - Bugün sekmesine küçük kart: konuşan cümle + üç sütun; dokununca Kalori sekmesi (bugün).
 
 ## Kullanıcının kararları (bu oturum)
+- **Tek renk kuralı her iki ailede (telefonda deneme sonrası):** protein vurgu rengi, karb/yağ iki nötr ton; Canlı'daki ayrı makro renkleri (mavi/turuncu/pembe) kaldırıldı. Kalori sekmesinde konuşan cümle yok (yalnız Bugün kartında); makrolar üç sütun, kaloriden küçük; öğün başına makrolar renkli P/K/Y; dört öğün her zaman görünür; kategori ızgarası.
 - **Yakılan kalori KALAN'a eklenmez** (hedef zaten hareket düzeyini içeriyor; çift sayım olmasın). Yalnızca cümlede bilgi olarak.
 - Grafik: akış sütunu (taslak 1). Üst: üç sütun + konuşan cümle. Halka reddedildi (akışla uyumsuz).
 - Ekleme akışı taslağı onaylandı. Son yedikler önce.
