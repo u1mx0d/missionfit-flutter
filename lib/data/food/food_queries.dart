@@ -378,4 +378,21 @@ class FoodQueries {
 
     return [...customs, ...foods].take(limit).toList();
   }
+
+  /// Belirli bir kategorideki katalog ve kullanıcının kişisel yemeklerini ad sırasıyla döner
+  /// (kişisel yemekler önde; kişisel yemeklerin varsayılan kategorisi `other`).
+  Future<List<FoodItem>> byCategory(String userId, String category) async {
+    final customRows = await (_db.select(
+      _db.customFoods,
+    )..where((r) => r.userId.equals(userId) & r.category.equals(category))).get();
+    final catalogRows = await (_db.select(
+      _db.foods,
+    )..where((r) => r.category.equals(category))).get();
+
+    int byName(FoodItem a, FoodItem b) => turkishKey(a.name).compareTo(turkishKey(b.name));
+
+    final customs = [for (final c in customRows) _fromCustom(c)]..sort(byName);
+    final foods = [for (final f in catalogRows) _fromCatalog(f)]..sort(byName);
+    return [...customs, ...foods];
+  }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,9 +9,11 @@ import '../../app/profile_controller.dart';
 import '../../app/today_provider.dart';
 import '../../domain/dates.dart';
 import '../../domain/food.dart';
+import '../../domain/food_categories.dart';
 import '../../domain/format.dart';
 import '../../domain/nutrition.dart';
 import '../components/dot_grid.dart';
+import 'food_category_icons.dart';
 import 'meal_flow.dart' show formatEntryAmount;
 
 /// Alttan açılan yemek ekleme penceresinin dönüş eylemi.
@@ -74,7 +77,20 @@ String _formatRecentAmount(RecentFood r) {
   };
 }
 
-/// Öğüne yemek ekleme alt penceresi: saat, arama, dünkü öğünü tekrarla, son yedikler ve elle giriş.
+String _formatCategorySubtitle(FoodItem item) {
+  final hasServing = item.per100.defaultServingGrams > 0;
+  final calc = hasServing ? foodEntryCalc(item.per100, 1, AmountUnit.serving) : null;
+  if (calc is FoodCalcOk) {
+    final label = item.servingLabel.isNotEmpty
+        ? item.servingLabel
+        : '${formatAmount(calc.values.grams)} g';
+    return '$label · ${formatInt(calc.values.kcal)} kcal';
+  }
+  return '100 g · ${formatInt(item.per100.kcalPer100g)} kcal';
+}
+
+/// Öğüne yemek ekleme alt penceresi: saat, arama, dünkü öğünü tekrarla, açılır son yedikler,
+/// kategori ızgarası ve elle giriş.
 Future<AddFoodSheetResult?> showAddFoodSheet(BuildContext context, {required Meal meal}) {
   return showModalBottomSheet<AddFoodSheetResult>(
     context: context,
@@ -104,7 +120,11 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
       ? _today.minutes
       : _typicalMinutesForMeal(widget.meal);
   late final Future<List<LoggedFood>> _yesterdayMeal = _loadYesterdayMeal();
+
   bool _busy = false;
+  bool _recentsExpanded = true;
+  bool _showAllRecents = false;
+  String? _selectedCategory;
 
   Future<List<LoggedFood>> _loadYesterdayMeal() async {
     final userId = ref.read(signedInUserIdProvider);
@@ -137,95 +157,126 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
     setState(() => _minutes = picked.hour * 60 + picked.minute);
   }
 
-  Future<void> _repeatYesterday() async {
+  Future<void> _runQuickWrite(
+    Future<void> Function(FoodRepository repo) action,
+    String errText,
+  ) async {
     if (_busy) return;
     setState(() => _busy = true);
     final repo = ref.read(foodRepositoryProvider);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await repo.copyMeal(
-        from: addDays(_selectedDate, -1),
-        to: _selectedDate,
-        meal: widget.meal,
-        at: _loggedAt,
-      );
+      await action(repo);
       ref.invalidate(recentFoodsProvider);
       if (mounted) Navigator.of(context).pop(const AddFoodLogged());
     } catch (_) {
       if (mounted) {
         setState(() => _busy = false);
-        messenger.showSnackBar(const SnackBar(content: Text('Öğün tekrarlanamadı. Tekrar dene.')));
+        messenger.showSnackBar(SnackBar(content: Text(errText)));
       }
     }
   }
 
-  Future<void> _quickAddRecent(RecentFood r) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    final repo = ref.read(foodRepositoryProvider);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final item = r.item;
-      if (item != null) {
-        final calc = foodEntryCalc(item.per100, r.amount, r.unit);
-        if (calc is FoodCalcOk) {
-          final v = calc.values;
-          await repo.add(
-            date: _selectedDate,
-            meal: widget.meal,
-            loggedAt: _loggedAt,
-            item: item,
-            name: item.name,
-            amount: r.amount,
-            unit: r.unit,
-            grams: v.grams,
-            kcal: v.kcal,
-            protein: v.protein,
-            carb: v.carb,
-            fat: v.fat,
-          );
-        } else {
-          await repo.add(
-            date: _selectedDate,
-            meal: widget.meal,
-            loggedAt: _loggedAt,
-            item: null,
-            name: r.name,
-            amount: r.amount,
-            unit: r.unit,
-            grams: r.amount,
-            kcal: r.kcal,
-            protein: 0,
-            carb: 0,
-            fat: 0,
-          );
-        }
-      } else {
-        final grams = r.unit == AmountUnit.g ? r.amount : (r.amount > 0 ? r.amount * 100 : 100.0);
+  Future<void> _repeatYesterday() => _runQuickWrite(
+    (repo) => repo.copyMeal(
+      from: addDays(_selectedDate, -1),
+      to: _selectedDate,
+      meal: widget.meal,
+      at: _loggedAt,
+    ),
+    'Öğün tekrarlanamadı. Tekrar dene.',
+  );
+
+  Future<void> _quickAddRecent(RecentFood r) => _runQuickWrite((repo) async {
+    final item = r.item;
+    if (item != null) {
+      final calc = foodEntryCalc(item.per100, r.amount, r.unit);
+      if (calc is FoodCalcOk) {
+        final v = calc.values;
         await repo.add(
           date: _selectedDate,
           meal: widget.meal,
           loggedAt: _loggedAt,
-          item: null,
-          name: r.name,
+          item: item,
+          name: item.name,
           amount: r.amount,
           unit: r.unit,
-          grams: grams,
-          kcal: r.kcal,
-          protein: 0,
-          carb: 0,
-          fat: 0,
+          grams: v.grams,
+          kcal: v.kcal,
+          protein: v.protein,
+          carb: v.carb,
+          fat: v.fat,
         );
+        return;
       }
-      ref.invalidate(recentFoodsProvider);
-      if (mounted) Navigator.of(context).pop(const AddFoodLogged());
-    } catch (_) {
-      if (mounted) {
-        setState(() => _busy = false);
-        messenger.showSnackBar(const SnackBar(content: Text('Yemek eklenemedi. Tekrar dene.')));
-      }
+      await repo.add(
+        date: _selectedDate,
+        meal: widget.meal,
+        loggedAt: _loggedAt,
+        item: null,
+        name: r.name,
+        amount: r.amount,
+        unit: r.unit,
+        grams: r.amount,
+        kcal: r.kcal,
+        protein: 0,
+        carb: 0,
+        fat: 0,
+      );
+      return;
     }
-  }
+    final grams = r.unit == AmountUnit.g ? r.amount : (r.amount > 0 ? r.amount * 100 : 100.0);
+    await repo.add(
+      date: _selectedDate,
+      meal: widget.meal,
+      loggedAt: _loggedAt,
+      item: null,
+      name: r.name,
+      amount: r.amount,
+      unit: r.unit,
+      grams: grams,
+      kcal: r.kcal,
+      protein: 0,
+      carb: 0,
+      fat: 0,
+    );
+  }, 'Yemek eklenemedi. Tekrar dene.');
+
+  Future<void> _quickAddFoodItem(FoodItem item) => _runQuickWrite((repo) async {
+    final hasServing = item.per100.defaultServingGrams > 0;
+    final unit = hasServing ? AmountUnit.serving : AmountUnit.g;
+    final amount = hasServing ? 1.0 : 100.0;
+    final calc = foodEntryCalc(item.per100, amount, unit);
+    final (grams, kcal, protein, carb, fat) = calc is FoodCalcOk
+        ? (
+            calc.values.grams,
+            calc.values.kcal,
+            calc.values.protein,
+            calc.values.carb,
+            calc.values.fat,
+          )
+        : (
+            100.0,
+            item.per100.kcalPer100g,
+            item.per100.proteinPer100g,
+            item.per100.carbPer100g,
+            item.per100.fatPer100g,
+          );
+    await repo.add(
+      date: _selectedDate,
+      meal: widget.meal,
+      loggedAt: _loggedAt,
+      item: item,
+      name: item.name,
+      amount: amount,
+      unit: unit,
+      grams: grams,
+      kcal: kcal,
+      protein: protein,
+      carb: carb,
+      fat: fat,
+    );
+  }, 'Yemek eklenemedi. Tekrar dene.');
 
   void _openRecentAmount(RecentFood r) {
     final item = r.item;
@@ -254,7 +305,7 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
     );
   }
 
-  void _openSearchItem(FoodItem item) {
+  void _openFoodItemAmount(FoodItem item) {
     Navigator.of(context).pop(
       AddFoodOpenAmount(
         item: item,
@@ -337,16 +388,29 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
             ),
             const SizedBox(height: 10),
             Expanded(
-              child: query.isEmpty
-                  ? _DefaultSheetBody(
+              child: query.isNotEmpty
+                  ? _SearchResultsBody(query: query, onSelect: _openFoodItemAmount)
+                  : _selectedCategory != null
+                  ? _CategoryFoodsBody(
+                      category: _selectedCategory!,
+                      busy: _busy,
+                      onBack: () => setState(() => _selectedCategory = null),
+                      onSelect: _openFoodItemAmount,
+                      onQuickAdd: _quickAddFoodItem,
+                    )
+                  : _DefaultSheetBody(
                       meal: widget.meal,
                       yesterdayMealFuture: _yesterdayMeal,
                       busy: _busy,
+                      recentsExpanded: _recentsExpanded,
+                      showAllRecents: _showAllRecents,
+                      onToggleRecents: () => setState(() => _recentsExpanded = !_recentsExpanded),
+                      onShowAllRecents: () => setState(() => _showAllRecents = true),
                       onRepeatYesterday: _repeatYesterday,
                       onTapRecent: _openRecentAmount,
                       onQuickAddRecent: _quickAddRecent,
-                    )
-                  : _SearchResultsBody(query: query, onSelect: _openSearchItem),
+                      onSelectCategory: (cat) => setState(() => _selectedCategory = cat),
+                    ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -385,22 +449,34 @@ class _DefaultSheetBody extends ConsumerWidget {
     required this.meal,
     required this.yesterdayMealFuture,
     required this.busy,
+    required this.recentsExpanded,
+    required this.showAllRecents,
+    required this.onToggleRecents,
+    required this.onShowAllRecents,
     required this.onRepeatYesterday,
     required this.onTapRecent,
     required this.onQuickAddRecent,
+    required this.onSelectCategory,
   });
 
   final Meal meal;
   final Future<List<LoggedFood>> yesterdayMealFuture;
   final bool busy;
+  final bool recentsExpanded;
+  final bool showAllRecents;
+  final VoidCallback onToggleRecents;
+  final VoidCallback onShowAllRecents;
   final VoidCallback onRepeatYesterday;
   final ValueChanged<RecentFood> onTapRecent;
   final ValueChanged<RecentFood> onQuickAddRecent;
+  final ValueChanged<String> onSelectCategory;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = mf(context);
     final recentsAsync = ref.watch(recentFoodsProvider);
+    final recents = recentsAsync.value;
+    final recentsTitle = recents == null ? 'Son yediklerin' : 'Son yediklerin (${recents.length})';
 
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -420,47 +496,245 @@ class _DefaultSheetBody extends ConsumerWidget {
             );
           },
         ),
-        Text(
-          'SON YEDİKLERİN',
-          style: TextStyle(
-            color: t.textMuted,
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 1.6,
+        Semantics(
+          button: true,
+          label: recentsTitle,
+          excludeSemantics: true,
+          child: InkWell(
+            key: const Key('recents-toggle'),
+            onTap: onToggleRecents,
+            borderRadius: BorderRadius.circular(8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      recentsTitle,
+                      style: TextStyle(color: t.text, fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Icon(
+                    recentsExpanded ? Icons.expand_less : Icons.expand_more,
+                    size: 20,
+                    color: t.textMuted,
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 6),
-        if (recentsAsync.isLoading && !recentsAsync.hasValue)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (recentsAsync.hasError && !recentsAsync.hasValue)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(
-              'Son yediklerin yüklenemedi.',
-              style: TextStyle(color: t.textMuted, fontSize: 13),
-            ),
-          )
-        else if ((recentsAsync.value ?? const <RecentFood>[]).isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(
-              'Henüz kayıt yok. Yukarıdan arayabilir ya da elle girebilirsin.',
-              style: TextStyle(color: t.textMuted, fontSize: 13),
-            ),
-          )
-        else ...[
-          for (var i = 0; i < recentsAsync.value!.length; i++)
-            _RecentFoodRow(
-              index: i,
-              recent: recentsAsync.value![i],
-              busy: busy,
-              onTap: () => onTapRecent(recentsAsync.value![i]),
-              onQuickAdd: () => onQuickAddRecent(recentsAsync.value![i]),
-            ),
+        if (recentsExpanded) ...[
+          if (recentsAsync.isLoading && !recentsAsync.hasValue)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (recentsAsync.hasError && !recentsAsync.hasValue)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'Son yediklerin yüklenemedi.',
+                style: TextStyle(color: t.textMuted, fontSize: 13),
+              ),
+            )
+          else if ((recents ?? const <RecentFood>[]).isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'Henüz kayıt yok. Yukarıdan arayabilir, kategori seçebilir ya da elle girebilirsin.',
+                style: TextStyle(color: t.textMuted, fontSize: 13),
+              ),
+            )
+          else ...[
+            for (
+              var i = 0;
+              i < (showAllRecents ? recents!.length : math.min(recents!.length, 5));
+              i++
+            )
+              _FoodActionRow(
+                rowKey: Key('recent-food-$i'),
+                addKey: Key('recent-add-$i'),
+                title: recents[i].name,
+                subtitle: '${_formatRecentAmount(recents[i])} · ${formatInt(recents[i].kcal)} kcal',
+                quickAddLabel: '${recents[i].name} hızlı ekle',
+                busy: busy,
+                onTap: () => onTapRecent(recents[i]),
+                onQuickAdd: () => onQuickAddRecent(recents[i]),
+              ),
+            if (!showAllRecents && recents.length > 5)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: const Key('recents-show-all'),
+                  onPressed: onShowAllRecents,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: t.textMuted,
+                  ),
+                  child: const Text('Tümünü göster'),
+                ),
+              ),
+          ],
         ],
+        const SizedBox(height: 12),
+        Text(
+          'Kategoriler',
+          style: TextStyle(color: t.text, fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        _CategoryGrid(onSelectCategory: onSelectCategory),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+}
+
+class _CategoryGrid extends StatelessWidget {
+  const _CategoryGrid({required this.onSelectCategory});
+
+  final ValueChanged<String> onSelectCategory;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mf(context);
+    return GridView.builder(
+      key: const Key('food-category-grid'),
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 1.05,
+      ),
+      itemCount: foodCategoryOrder.length,
+      itemBuilder: (context, i) {
+        final category = foodCategoryOrder[i];
+        final label = foodCategoryLabel(category);
+        return Semantics(
+          button: true,
+          label: label,
+          excludeSemantics: true,
+          child: InkWell(
+            key: Key('food-category-$category'),
+            onTap: () => onSelectCategory(category),
+            borderRadius: BorderRadius.circular(t.radius * 0.7),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                decoration: BoxDecoration(
+                  border: Border.all(color: t.border),
+                  borderRadius: BorderRadius.circular(t.radius * 0.7),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(foodCategoryIcon(category), size: 20, color: t.text),
+                    const SizedBox(height: 4),
+                    Flexible(
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: t.text,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          height: 1.15,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _CategoryFoodsBody extends ConsumerWidget {
+  const _CategoryFoodsBody({
+    required this.category,
+    required this.busy,
+    required this.onBack,
+    required this.onSelect,
+    required this.onQuickAdd,
+  });
+
+  final String category;
+  final bool busy;
+  final VoidCallback onBack;
+  final ValueChanged<FoodItem> onSelect;
+  final ValueChanged<FoodItem> onQuickAdd;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = mf(context);
+    final itemsAsync = ref.watch(foodsByCategoryProvider(category));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 16, 4),
+          child: Row(
+            children: [
+              IconButton(
+                key: const Key('category-back-button'),
+                onPressed: onBack,
+                tooltip: 'Kategorilere dön',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: Icon(Icons.arrow_back, color: t.text),
+              ),
+              Icon(foodCategoryIcon(category), size: 20, color: t.textMuted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  foodCategoryLabel(category),
+                  style: TextStyle(color: t.text, fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: itemsAsync.isLoading && !itemsAsync.hasValue
+              ? const Center(child: CircularProgressIndicator())
+              : itemsAsync.hasError && !itemsAsync.hasValue
+              ? Center(
+                  child: Text('Kategori yüklenemedi.', style: TextStyle(color: t.textMuted)),
+                )
+              : (itemsAsync.value ?? const <FoodItem>[]).isEmpty
+              ? Center(
+                  child: Text(
+                    'Bu kategoride yemek bulunamadı.',
+                    style: TextStyle(color: t.textMuted),
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: itemsAsync.value!.length,
+                  itemBuilder: (context, i) {
+                    final item = itemsAsync.value![i];
+                    return _FoodActionRow(
+                      rowKey: Key('category-food-$i'),
+                      addKey: Key('category-add-$i'),
+                      title: item.name,
+                      subtitle: _formatCategorySubtitle(item),
+                      quickAddLabel: '${item.name} hızlı ekle',
+                      busy: busy,
+                      onTap: () => onSelect(item),
+                      onQuickAdd: () => onQuickAdd(item),
+                    );
+                  },
+                ),
+        ),
       ],
     );
   }
@@ -533,17 +807,23 @@ class _RepeatMealCard extends StatelessWidget {
   }
 }
 
-class _RecentFoodRow extends StatelessWidget {
-  const _RecentFoodRow({
-    required this.index,
-    required this.recent,
+class _FoodActionRow extends StatelessWidget {
+  const _FoodActionRow({
+    required this.rowKey,
+    required this.addKey,
+    required this.title,
+    required this.subtitle,
+    required this.quickAddLabel,
     required this.busy,
     required this.onTap,
     required this.onQuickAdd,
   });
 
-  final int index;
-  final RecentFood recent;
+  final Key rowKey;
+  final Key addKey;
+  final String title;
+  final String subtitle;
+  final String quickAddLabel;
   final bool busy;
   final VoidCallback onTap;
   final VoidCallback onQuickAdd;
@@ -551,8 +831,6 @@ class _RecentFoodRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = mf(context);
-    final subtitle = '${_formatRecentAmount(recent)} · ${formatInt(recent.kcal)} kcal';
-
     return Container(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: t.border.withValues(alpha: 0.5))),
@@ -561,7 +839,7 @@ class _RecentFoodRow extends StatelessWidget {
         children: [
           Expanded(
             child: InkWell(
-              key: Key('recent-food-$index'),
+              key: rowKey,
               onTap: busy ? null : onTap,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 52),
@@ -572,7 +850,7 @@ class _RecentFoodRow extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        recent.name,
+                        title,
                         style: TextStyle(color: t.text, fontSize: 14, fontWeight: FontWeight.w500),
                       ),
                       const SizedBox(height: 2),
@@ -585,10 +863,10 @@ class _RecentFoodRow extends StatelessWidget {
           ),
           Semantics(
             button: true,
-            label: '${recent.name} hızlı ekle',
+            label: quickAddLabel,
             excludeSemantics: true,
             child: IconButton(
-              key: Key('recent-add-$index'),
+              key: addKey,
               onPressed: busy ? null : onQuickAdd,
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               padding: EdgeInsets.zero,

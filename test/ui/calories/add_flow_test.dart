@@ -10,6 +10,7 @@ import 'package:missionfit/app/workout_providers.dart';
 import 'package:missionfit/domain/calories.dart';
 import 'package:missionfit/domain/dates.dart';
 import 'package:missionfit/domain/food.dart';
+import 'package:missionfit/domain/food_categories.dart';
 import 'package:missionfit/domain/nutrition.dart';
 import 'package:missionfit/domain/week.dart';
 import 'package:missionfit/ui/calories/calories_screen.dart';
@@ -40,13 +41,16 @@ class _FakeFoodStore {
     List<LoggedFood> entries = const [],
     List<RecentFood> recents = const [],
     List<FoodItem> catalog = const [],
+    Map<String, String> categories = const {},
   }) : entries = List.of(entries),
        recents = List.of(recents),
-       catalog = List.of(catalog);
+       catalog = List.of(catalog),
+       categories = Map.of(categories);
 
   final List<LoggedFood> entries;
   final List<RecentFood> recents;
   final List<FoodItem> catalog;
+  final Map<String, String> categories;
   final List<FoodItem> customs = [];
   final StreamController<void> _changes = StreamController<void>.broadcast();
 
@@ -110,6 +114,14 @@ class _FakeFoodQueries extends Fake implements FoodQueries {
     ...store.customs,
     ...store.catalog,
   ].where((f) => f.name.toLowerCase().contains(query.trim().toLowerCase())).take(limit).toList();
+
+  @override
+  Future<List<FoodItem>> byCategory(String userId, String category) async => [
+    for (final c in store.customs)
+      if ((store.categories[c.customFoodId] ?? 'other') == category) c,
+    for (final f in store.catalog)
+      if ((store.categories[f.foodId] ?? 'other') == category) f,
+  ];
 }
 
 class _FakeFoodRepository extends Fake implements FoodRepository {
@@ -282,13 +294,19 @@ Future<({_FakeFoodStore store, _FakeFoodRepository repo})> _pump(
   List<LoggedFood> entries = const [],
   List<RecentFood> recents = const [],
   List<FoodItem> catalog = const [_chickenItem],
+  Map<String, String> categories = const {},
   Today today = const Today(date: _todayDate, minutes: 13 * 60 + 30),
 }) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  final store = _FakeFoodStore(entries: entries, recents: recents, catalog: catalog);
+  final store = _FakeFoodStore(
+    entries: entries,
+    recents: recents,
+    catalog: catalog,
+    categories: categories,
+  );
   addTearDown(store.dispose);
   final queries = _FakeFoodQueries(store);
   final repo = _FakeFoodRepository(store);
@@ -338,7 +356,7 @@ void main() {
       ],
     );
 
-    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
     await t.pumpAndSettle();
 
     expect(find.text('Tavuk göğsü'), findsOneWidget);
@@ -376,7 +394,7 @@ void main() {
     );
 
     // Dünde Öğle öğünü yok -> tekrarla düğmesi görünmemeli.
-    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('repeat-yesterday-meal')), findsNothing);
 
@@ -416,7 +434,7 @@ void main() {
       ),
     ]);
 
-    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
     await t.pumpAndSettle();
 
     expect(find.byKey(const Key('repeat-yesterday-meal')), findsOneWidget);
@@ -449,7 +467,7 @@ void main() {
       ],
     );
 
-    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
     await t.pumpAndSettle();
 
     await t.tap(find.byKey(const Key('recent-food-0')));
@@ -477,7 +495,7 @@ void main() {
   testWidgets('elle girişte gram boşken kaydet düğmesi pasiftir', (t) async {
     await _pump(t);
 
-    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
     await t.pumpAndSettle();
 
     await t.tap(find.byKey(const Key('manual-food-link')));
@@ -503,7 +521,7 @@ void main() {
   testWidgets('10 g / 200 kcal sınır aşımında kayıtlı yemekler anahtarı kapalıdır', (t) async {
     final env = await _pump(t);
 
-    await t.tap(find.byKey(const Key('add-next-meal')));
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
     await t.pumpAndSettle();
 
     await t.tap(find.byKey(const Key('manual-food-link')));
@@ -567,5 +585,140 @@ void main() {
 
     expect(env.repo.restoreCalls, [existing]);
     expect(find.text('Yulaf 80 g'), findsOneWidget);
+  });
+
+  testWidgets('son yedikler (n) açılır/kapanır ve en çok 5 satır + Tümünü göster sunar', (t) async {
+    final recents = [
+      for (var i = 1; i <= 7; i++)
+        RecentFood(
+          item: _chickenItem,
+          name: 'Yemek $i',
+          amount: 100,
+          unit: AmountUnit.g,
+          kcal: 165,
+          lastAt: DateTime.utc(2026, 11, 28, 12, i),
+        ),
+    ];
+    await _pump(t, recents: recents);
+
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Son yediklerin (7)'), findsOneWidget);
+    expect(find.byKey(const Key('recent-food-0')), findsOneWidget);
+    expect(find.byKey(const Key('recent-food-4')), findsOneWidget);
+    expect(find.byKey(const Key('recent-food-5')), findsNothing);
+    expect(find.text('Tümünü göster'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('recents-show-all')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('recent-food-5')), findsOneWidget);
+    expect(find.byKey(const Key('recent-food-6')), findsOneWidget);
+    expect(find.text('Tümünü göster'), findsNothing);
+
+    await t.tap(find.byKey(const Key('recents-toggle')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('recent-food-0')), findsNothing);
+
+    await t.tap(find.byKey(const Key('recents-toggle')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('recent-food-0')), findsOneWidget);
+  });
+
+  testWidgets('kategori ızgarası 4 sütunda 17 kategoriyi ≥48 dp hücrelerle gösterir', (t) async {
+    await _pump(t);
+
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
+    await t.pumpAndSettle();
+
+    final gridFinder = find.byKey(const Key('food-category-grid'));
+    expect(gridFinder, findsOneWidget);
+    final grid = t.widget<GridView>(gridFinder);
+    final delegate = grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
+    expect(delegate.crossAxisCount, 4);
+    expect(foodCategoryOrder, hasLength(17));
+
+    for (final cat in foodCategoryOrder) {
+      final cell = find.byKey(Key('food-category-$cat'));
+      await t.ensureVisible(cell);
+      expect(cell, findsOneWidget);
+      expect(
+        find.descendant(of: cell, matching: find.text(foodCategoryLabel(cat))),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: cell, matching: find.byType(Icon)), findsOneWidget);
+      final size = t.getSize(cell);
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
+  });
+
+  testWidgets('kategori listesi geri döner, + varsayılan porsiyon ekler, satır miktar açar', (
+    t,
+  ) async {
+    const salmonItem = FoodItem(
+      foodId: 'f-salmon',
+      name: 'Somon',
+      per100: FoodNutrients(
+        kcalPer100g: 208,
+        proteinPer100g: 20,
+        carbPer100g: 0,
+        fatPer100g: 13,
+        defaultServingGrams: 150,
+      ),
+      servingGrams: 150,
+      servingLabel: '1 porsiyon (150 g)',
+    );
+    final env = await _pump(
+      t,
+      catalog: const [_chickenItem, salmonItem],
+      categories: const {'f-chicken': 'meat', 'f-salmon': 'fish'},
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('food-category-fish')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('food-category-grid')), findsNothing);
+    expect(find.text('Balık'), findsOneWidget);
+    expect(find.text('Somon'), findsOneWidget);
+    expect(find.text('Tavuk göğsü'), findsNothing);
+
+    await t.tap(find.byKey(const Key('category-back-button')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('food-category-grid')), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('food-category-fish')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('category-food-0')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('food-amount-value')), findsOneWidget);
+    expect(find.text('Somon'), findsOneWidget);
+
+    Navigator.of(t.element(find.byKey(const Key('food-amount-value')))).pop();
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('food-category-fish')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('category-add-0')));
+    await t.pumpAndSettle();
+
+    expect(env.repo.addCalls, hasLength(1));
+    expect(env.repo.addCalls.single.name, 'Somon');
+    expect(env.repo.addCalls.single.amount, 1);
+    expect(env.repo.addCalls.single.unit, AmountUnit.serving);
+    expect(env.repo.addCalls.single.grams, 150);
+    expect(find.text('Somon 1 porsiyon'), findsOneWidget);
   });
 }

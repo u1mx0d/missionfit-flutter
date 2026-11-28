@@ -24,6 +24,7 @@ void main() {
   Future<void> seedCatalog(
     String id,
     String name, {
+    String category = 'protein',
     double kcal = 165,
     double protein = 31,
     double carb = 0,
@@ -37,7 +38,7 @@ void main() {
           id: id,
           slug: id,
           nameTr: name,
-          category: 'protein',
+          category: category,
           kcalPer100g: kcal,
           proteinPer100g: protein,
           carbPer100g: carb,
@@ -53,6 +54,7 @@ void main() {
     String id,
     String name, {
     String userId = uid,
+    String category = 'other',
     double kcal = 200,
     double protein = 10,
     double carb = 20,
@@ -66,6 +68,7 @@ void main() {
           id: id,
           userId: userId,
           nameTr: name,
+          category: Value(category),
           kcalPer100g: kcal,
           proteinPer100g: Value(protein),
           carbPer100g: Value(carb),
@@ -383,5 +386,25 @@ void main() {
         expect((await q.search(uid, ' ', limit: 2)), hasLength(2));
       },
     );
+  });
+
+  group('byCategory', () {
+    test('kategorideki yemekleri kişisel önde Türkçe ad sırasıyla döner', () async {
+      await seedCatalog('f_fish_1', 'Somon', category: 'fish');
+      await seedCatalog('f_fish_2', 'Çipura', category: 'fish');
+      await seedCatalog('f_meat', 'Bonfile', category: 'meat');
+      await seedCustom('c_fish', 'Ev Yapımı Levrek', userId: uid, category: 'fish');
+      await seedCustom('c_other_default', 'Özel Sos', userId: uid);
+      await seedCustom('c_u2', 'Başkasının Balığı', userId: 'u2', category: 'fish');
+
+      final fish = await q.byCategory(uid, 'fish');
+      expect(fish.map((e) => e.name), ['Ev Yapımı Levrek', 'Çipura', 'Somon']);
+      expect(fish.first.customFoodId, 'c_fish');
+
+      final other = await q.byCategory(uid, 'other');
+      expect(other.map((e) => e.name), ['Özel Sos']);
+
+      expect(await q.byCategory(uid, 'soup'), isEmpty);
+    });
   });
 }

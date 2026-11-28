@@ -87,6 +87,16 @@ final foodSearchProvider = FutureProvider.autoDispose.family<List<FoodItem>, Str
   return ref.watch(foodQueriesProvider).search(userId, query);
 });
 
+/// Belirli bir kategorideki katalog ve kullanıcının kişisel yemekleri.
+final foodsByCategoryProvider = FutureProvider.autoDispose.family<List<FoodItem>, String>((
+  ref,
+  category,
+) {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return const [];
+  return ref.watch(foodQueriesProvider).byCategory(userId, category);
+});
+
 /// Profilin etkin günlük kalori hedefi (elle girilmişse onu, değilse otomatik hedefi döner).
 int? effectiveCalorieTarget(Profile? profile, int currentYear) {
   if (profile == null) return null;
