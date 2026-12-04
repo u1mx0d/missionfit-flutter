@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/food_providers.dart';
 import '../../app/profile_controller.dart';
+import '../../app/task_providers.dart';
 import '../../app/today_provider.dart';
 import '../../app/workout_providers.dart';
 import '../../domain/date_labels.dart';
@@ -11,13 +12,14 @@ import '../../domain/dates.dart';
 import '../../domain/greeting.dart';
 import '../../domain/macro_targets.dart';
 import '../../domain/nutrition.dart';
+import '../../domain/tasks.dart';
 import '../../domain/turkish_text.dart';
 import '../calories/calorie_summary.dart';
 import '../components/dot_grid.dart';
 import '../components/mf_card.dart';
 import '../theme/mf_theme.dart';
 
-/// Bugün sekmesi: selamlama, tarih ve Kalori sekmesine açılan günlük özet kartı.
+/// Bugün sekmesi: selamlama, tarih, Kalori özet kartı ve Görevler ilerleme satırı.
 class TodayScreen extends ConsumerWidget {
   const TodayScreen({super.key});
 
@@ -36,6 +38,25 @@ class TodayScreen extends ConsumerWidget {
     ];
     final summary = dailyNutritionSummary(entries, target);
     final burnedKcal = ref.watch(burnedKcalProvider(today.date)).value ?? 0.0;
+    final tasksAsync = ref.watch(tasksProvider);
+    final completionsAsync = ref.watch(taskCompletionsProvider);
+    final tasksLoading =
+        (tasksAsync.isLoading && !tasksAsync.hasValue) ||
+        (completionsAsync.isLoading && !completionsAsync.hasValue);
+    final tasksHasError =
+        !tasksLoading &&
+        ((tasksAsync.hasError && !tasksAsync.hasValue) ||
+            (completionsAsync.hasError && !completionsAsync.hasValue));
+    final tasks = tasksAsync.value ?? const <TaskItem>[];
+    final completions = completionsAsync.value ?? const <TaskCompletion>[];
+    final todayTasks = tasksForDate(
+      [for (final item in tasks) item.def],
+      completions,
+      today.date,
+      (today: today.date, minutes: today.minutes),
+    );
+    final scheduledTasks = todayTasks.length;
+    final doneTasks = todayTasks.where((o) => o.completed).length;
     final t = mf(context);
 
     return Scaffold(
@@ -71,6 +92,14 @@ class TodayScreen extends ConsumerWidget {
                   },
                   onRetry: () => ref.invalidate(dayFoodsProvider(today.date)),
                   onSetTarget: () => GoRouter.maybeOf(context)?.push('/profil/vucut'),
+                ),
+                const SizedBox(height: 12),
+                _TodayTasksRow(
+                  loading: tasksLoading,
+                  hasError: tasksHasError,
+                  done: doneTasks,
+                  scheduled: scheduledTasks,
+                  onTap: () => GoRouter.maybeOf(context)?.go('/gorevler'),
                 ),
               ],
             ),
@@ -202,6 +231,104 @@ class _TodayCalorieCard extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(padding: const EdgeInsets.all(16), child: content),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayTasksRow extends StatelessWidget {
+  const _TodayTasksRow({
+    required this.loading,
+    required this.hasError,
+    required this.done,
+    required this.scheduled,
+    required this.onTap,
+  });
+
+  final bool loading;
+  final bool hasError;
+  final int done;
+  final int scheduled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mf(context);
+    final allDone = !loading && !hasError && scheduled > 0 && done == scheduled;
+    final String semanticLabel;
+    if (loading || hasError) {
+      semanticLabel = 'Görevler sekmesini aç';
+    } else if (scheduled > 0) {
+      semanticLabel = 'Görevler $done/$scheduled, Görevler sekmesini aç';
+    } else {
+      semanticLabel = 'Görevler, görev ekle, Görevler sekmesini aç';
+    }
+
+    final Widget body;
+    if (loading || hasError) {
+      body = Text(
+        'Görevler',
+        style: TextStyle(color: t.text, fontSize: 15, fontWeight: FontWeight.w600),
+      );
+    } else if (scheduled > 0) {
+      body = Text(
+        'Görevler $done/$scheduled',
+        style: TextStyle(color: t.text, fontSize: 15, fontWeight: FontWeight.w600),
+      );
+    } else {
+      body = Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 2,
+        children: [
+          Text(
+            'Görevler',
+            style: TextStyle(color: t.text, fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+          Text(
+            'Görev ekle',
+            style: TextStyle(color: t.accent, fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+        ],
+      );
+    }
+
+    return MfCard(
+      key: const Key('today-tasks'),
+      padding: EdgeInsets.zero,
+      child: Semantics(
+        button: true,
+        label: semanticLabel,
+        onTap: onTap,
+        excludeSemantics: true,
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(t.radius),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: Row(
+                  children: [
+                    Icon(
+                      allDone ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
+                      size: 20,
+                      color: allDone ? t.accent : t.textMuted,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: body),
+                    const SizedBox(width: 8),
+                    Icon(Icons.chevron_right_rounded, size: 20, color: t.textMuted),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

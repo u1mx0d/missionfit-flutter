@@ -5,13 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:missionfit/app/auto_task_sync.dart';
 import 'package:missionfit/app/food_providers.dart';
 import 'package:missionfit/app/profile_controller.dart';
-import 'package:missionfit/app/task_reminders.dart';
+import 'package:missionfit/app/task_providers.dart';
 import 'package:missionfit/app/today_provider.dart';
 import 'package:missionfit/app/workout_providers.dart';
 import 'package:missionfit/domain/calories.dart';
 import 'package:missionfit/domain/dates.dart';
 import 'package:missionfit/domain/food.dart';
 import 'package:missionfit/domain/nutrition.dart';
+import 'package:missionfit/domain/tasks.dart';
 import 'package:missionfit/domain/week.dart';
 import 'package:missionfit/ui/calories/calories_screen.dart';
 import 'package:missionfit/ui/shell/app_shell.dart';
@@ -40,6 +41,40 @@ class _FakeFoodQueries extends Fake implements FoodQueries {
             d: foodsByDate[d]!.fold<double>(0, (s, e) => s + e.kcal),
       });
 }
+
+class _FakeTaskQueries extends Fake implements TaskQueries {
+  _FakeTaskQueries({this.tasks = const [], this.completions = const []});
+
+  final List<TaskItem> tasks;
+  final List<TaskCompletion> completions;
+
+  @override
+  Stream<List<TaskItem>> watchTasks(String userId) => Stream.value(tasks);
+
+  @override
+  Stream<List<TaskCompletion>> watchCompletions(String userId, DateRange window) => Stream.value([
+    for (final c in completions)
+      if (c.localDate.compareTo(window.start) >= 0 && c.localDate.compareTo(window.end) <= 0) c,
+  ]);
+}
+
+TaskItem _task(
+  String id,
+  String title, {
+  String? time = '09:00',
+  RepeatRule repeat = const Daily(),
+  LocalDate startDate = '2026-11-01',
+  bool isActive = true,
+}) => TaskItem(
+  def: TaskDef(
+    id: id,
+    title: title,
+    time: time,
+    repeatRule: repeat,
+    startDate: startDate,
+    isActive: isActive,
+  ),
+);
 
 class _FixedToday extends TodayNotifier {
   _FixedToday(this._today);
@@ -92,6 +127,8 @@ Profile _profile({
 Future<(ProviderContainer, GoRouter?)> _pump(
   WidgetTester tester, {
   List<LoggedFood> foods = const [],
+  List<TaskItem> tasks = const [],
+  List<TaskCompletion> completions = const [],
   double burned = 0.0,
   Profile? profile,
   Today today = const Today(date: _todayDate, minutes: 10 * 60),
@@ -106,6 +143,7 @@ Future<(ProviderContainer, GoRouter?)> _pump(
   addTearDown(tester.view.reset);
 
   final queries = _FakeFoodQueries(foodsByDate: {_todayDate: foods});
+  final taskQueries = _FakeTaskQueries(tasks: tasks, completions: completions);
   final p = profile ?? _profile();
 
   final container = ProviderContainer(
@@ -114,6 +152,7 @@ Future<(ProviderContainer, GoRouter?)> _pump(
       profileProvider.overrideWith((ref) => Stream.value(p)),
       todayProvider.overrideWith(() => _FixedToday(today)),
       foodQueriesProvider.overrideWithValue(queries),
+      taskQueriesProvider.overrideWithValue(taskQueries),
       burnedKcalProvider.overrideWith((ref, date) => date == _todayDate ? burned : 0.0),
       autoTaskSyncProvider.overrideWith((ref) {}),
       taskRemindersSyncProvider.overrideWith((ref) {}),
@@ -277,5 +316,47 @@ void main() {
       brightness: Brightness.light,
     );
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('today shows task progress and opens tab', (t) async {
+    // 2026-11-28 Cumartesi (ISO 6): t1, t2, t3 bugün planlı; t4 Pazar, t5 durdurulmuş.
+    final (_, router) = await _pump(
+      t,
+      withRouter: true,
+      // Test yazı tipi (Ahem) geniş: aktif "Görevler" hapı 400 dp'de sığmaz.
+      size: const Size(480, 900),
+      tasks: [
+        _task('t1', 'Su iç'),
+        _task('t2', 'Vitamin al'),
+        _task('t3', 'Cumartesi koşusu', repeat: const Weekly([6])),
+        _task('t4', 'Pazar dinlenmesi', repeat: const Weekly([7])),
+        _task('t5', 'Eski görev', isActive: false),
+      ],
+      completions: const [
+        TaskCompletion('t1', _todayDate),
+        TaskCompletion('t3', _todayDate),
+        TaskCompletion('t2', '2026-11-27'),
+      ],
+    );
+
+    expect(find.byKey(const Key('today-tasks')), findsOneWidget);
+    expect(find.text('Görevler 2/3'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('today-tasks')));
+    await t.pumpAndSettle();
+
+    expect(router!.routerDelegate.currentConfiguration.uri.path, '/gorevler');
+  });
+
+  testWidgets('today without tasks offers add', (t) async {
+    final (_, router) = await _pump(t, withRouter: true, size: const Size(480, 900));
+
+    expect(find.byKey(const Key('today-tasks')), findsOneWidget);
+    expect(find.text('Görev ekle'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('today-tasks')));
+    await t.pumpAndSettle();
+
+    expect(router!.routerDelegate.currentConfiguration.uri.path, '/gorevler');
   });
 }

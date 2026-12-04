@@ -142,4 +142,46 @@ void main() {
       }
     }
   });
+
+  test('Görevler ekranı vurgu zemin, soluk metin ve 3:1 kenar çiftleri 4 temada geçer', () {
+    for (final c in combos) {
+      final t = MfTheme.build(c.f, c.b, c.a);
+
+      // Vurgu zemin (Sıradaki kartı ve Bugün tamam özet kartı) üstünde onAccent metin ≥ 4,5.
+      expect(
+        contrastRatio(t.onAccent, t.accent),
+        greaterThanOrEqualTo(aa),
+        reason: '${name(c)} onAccent/accent',
+      );
+
+      // Soluk metin (meta, grup başlıkları, Bugün ekranı görev satırı) surface üstünde ≥ 4,5.
+      expect(
+        contrastRatio(t.textMuted, t.surface),
+        greaterThanOrEqualTo(aa),
+        reason: '${name(c)} textMuted/surface',
+      );
+
+      // Görev satırı onay dairesi / kesikli otomatik daire kenarı (t.textMuted, t.surface) ≥ 3,0.
+      expect(
+        contrastRatio(t.textMuted, t.surface),
+        greaterThanOrEqualTo(3.0),
+        reason: '${name(c)} checkboxBorder/surface',
+      );
+
+      // 7 günlük şeritteki bugün çerçevesi ve otomatik öneri çipi kenarı (t.accent, t.surface) ≥ 3,0.
+      expect(
+        contrastRatio(t.accent, t.surface),
+        greaterThanOrEqualTo(3.0),
+        reason: '${name(c)} accentBorder/surface',
+      );
+
+      // Sıradaki kartındaki Otomatik rozet kenarı (onAccent %65 alfa) vurgu zemin üstünde ≥ 3,0.
+      final badgeBorder = Color.alphaBlend(t.onAccent.withValues(alpha: 0.65), t.accent);
+      expect(
+        contrastRatio(badgeBorder, t.accent),
+        greaterThanOrEqualTo(3.0),
+        reason: '${name(c)} nextUpBadgeBorder/accent',
+      );
+    }
+  });
 }
