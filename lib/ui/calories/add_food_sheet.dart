@@ -15,6 +15,7 @@ import '../../domain/food_categories.dart';
 import '../../domain/format.dart';
 import '../../domain/nutrition.dart';
 import '../components/dot_grid.dart';
+import '../components/mf_button.dart';
 import 'food_amount_screen.dart';
 import 'food_category_icons.dart';
 import 'food_row.dart';
@@ -35,6 +36,13 @@ int _typicalMinutesForMeal(Meal meal) => switch (meal) {
   Meal.dinner => 19 * 60,
   Meal.snack => 16 * 60,
 };
+
+String? _favoriteKey(FoodItem? item) {
+  if (item == null) return null;
+  if (item.foodId != null) return item.foodId;
+  if (item.customFoodId != null) return 'c:${item.customFoodId}';
+  return null;
+}
 
 /// Öğüne yemek ekleme alt penceresi: saat, arama, dünkü öğünü tekrarla, açılır son yedikler,
 /// kategori ızgarası ve elle giriş. Her kapanış yolunda oturumda eklenen kayıtları döner.
@@ -78,6 +86,15 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
   String? _selectedCategory;
   final Map<String, Timer> _justAddedTimers = {};
 
+  // Debounce edilmiş arama ve gecikmeli cevap koruması.
+  Timer? _searchDebounce;
+  int _searchRequestId = 0;
+  String? _activeSearchQuery;
+  bool _searchLoading = false;
+  bool _searchError = false;
+  List<FoodItem>? _lastSearchResults;
+  VoidCallback? _cancelSearchSub;
+
   Future<List<LoggedFood>> _loadYesterdayMeal() async {
     final userId = ref.read(signedInUserIdProvider);
     if (userId == null) return const [];
@@ -92,12 +109,79 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _cancelSearchSub?.call();
+    _cancelSearchSub = null;
     for (final timer in _justAddedTimers.values) {
       timer.cancel();
     }
     _justAddedTimers.clear();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged() {
+    final q = _searchCtrl.text.trim();
+    if (q.isEmpty) {
+      _searchDebounce?.cancel();
+      _searchDebounce = null;
+      _cancelSearchSub?.call();
+      _cancelSearchSub = null;
+      _searchRequestId++;
+      if (_activeSearchQuery != null ||
+          _searchLoading ||
+          _searchError ||
+          _lastSearchResults != null) {
+        setState(() {
+          _activeSearchQuery = null;
+          _searchLoading = false;
+          _searchError = false;
+          _lastSearchResults = null;
+        });
+      }
+      return;
+    }
+    if (q == _activeSearchQuery && (_searchLoading || _lastSearchResults != null)) {
+      return;
+    }
+    _searchDebounce?.cancel();
+    _cancelSearchSub?.call();
+    _cancelSearchSub = null;
+    final requestId = ++_searchRequestId;
+    setState(() {
+      _activeSearchQuery = q;
+      _searchLoading = true;
+      _searchError = false;
+    });
+    _searchDebounce = Timer(const Duration(milliseconds: 150), () {
+      if (!mounted || requestId != _searchRequestId) return;
+      _startSearch(q, requestId);
+    });
+  }
+
+  void _startSearch(String query, int requestId) {
+    _cancelSearchSub?.call();
+    final sub = ref.listenManual<AsyncValue<List<FoodItem>>>(foodSearchProvider(query), (
+      prev,
+      next,
+    ) {
+      if (!mounted || requestId != _searchRequestId) return;
+      if (next.hasValue) {
+        setState(() {
+          _lastSearchResults = next.requireValue;
+          _searchLoading = next.isLoading;
+          _searchError = false;
+        });
+      } else if (next.hasError) {
+        setState(() {
+          _searchLoading = next.isLoading;
+          _searchError = !next.isLoading;
+        });
+      } else if (!_searchLoading) {
+        setState(() => _searchLoading = true);
+      }
+    }, fireImmediately: true);
+    _cancelSearchSub = sub.close;
   }
 
   DateTime get _loggedAt => zonedTimeToUtc(_selectedDate, _minutes, _timeZone);
@@ -352,9 +436,73 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
     );
   }
 
-  void _openManual() {
+  void _openManual({String? initialName}) {
     unawaited(
-      _pushManual(ManualFoodArgs(meal: widget.meal, date: _selectedDate, loggedAt: _loggedAt)),
+      _pushManual(
+        ManualFoodArgs(
+          meal: widget.meal,
+          date: _selectedDate,
+          loggedAt: _loggedAt,
+          initialName: initialName,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _setFavorite(FoodItem item, {required bool favorite}) async {
+    final repo = ref.read(foodRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await repo.setFavorite(item, favorite: favorite);
+      if (mounted) ref.invalidate(favoriteFoodsProvider);
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Favori güncellenemedi. Tekrar dene.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _showFavoriteMenu(FoodItem item) async {
+    final key = _favoriteKey(item);
+    if (key == null || _busy) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: mf(context).surface,
+      builder: (sheetCtx) => Consumer(
+        builder: (ctx, sheetRef, _) {
+          final t = mf(ctx);
+          final favAsync = sheetRef.watch(isFavoriteProvider(key));
+          final favs = sheetRef.watch(favoriteFoodsProvider).value;
+          final isFav = favAsync.value ?? (favs?.any((r) => _favoriteKey(r.item) == key) ?? false);
+          return SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  key: const Key('favorite-menu-toggle'),
+                  leading: Icon(
+                    isFav ? Icons.star : Icons.star_border,
+                    color: isFav ? t.accent : t.text,
+                  ),
+                  title: Text(
+                    isFav ? 'Favorilerden çıkar' : 'Favorilere ekle',
+                    style: TextStyle(color: t.text, fontSize: 15, fontWeight: FontWeight.w500),
+                  ),
+                  minTileHeight: 52,
+                  onTap: () async {
+                    Navigator.of(sheetCtx).pop();
+                    await _setFavorite(item, favorite: !isFav);
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -362,10 +510,16 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
   Widget build(BuildContext context) {
     final t = mf(context);
     final query = _searchCtrl.text.trim();
-    final sheetHeight = MediaQuery.sizeOf(context).height * 0.82;
+    final h = MediaQuery.sizeOf(context).height;
+    final viewInsets = MediaQuery.viewInsetsOf(context);
+    final topPadding = math.max(
+      MediaQuery.paddingOf(context).top,
+      MediaQuery.viewPaddingOf(context).top,
+    );
+    final sheetHeight = math.max(0.0, math.min(h * 0.82, h - viewInsets.bottom - topPadding - 8));
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: viewInsets.bottom),
       child: SizedBox(
         height: sheetHeight,
         child: Column(
@@ -393,7 +547,14 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
                       minimumSize: const Size(48, 48),
                       foregroundColor: t.textMuted,
                     ),
-                    child: Text('${formatMinutesAsTime(_minutes)} ▾'),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.schedule, size: 18),
+                        const SizedBox(width: 6),
+                        Text(formatMinutesAsTime(_minutes)),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -404,7 +565,7 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
                 key: const Key('food-search-field'),
                 controller: _searchCtrl,
                 textInputAction: TextInputAction.search,
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) => _onSearchChanged(),
                 decoration: InputDecoration(
                   hintText: 'Yemek ara…',
                   prefixIcon: const Icon(Icons.search),
@@ -413,7 +574,7 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
                       : IconButton(
                           onPressed: () {
                             _searchCtrl.clear();
-                            setState(() {});
+                            _onSearchChanged();
                           },
                           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                           icon: const Icon(Icons.close),
@@ -421,15 +582,35 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 4),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SizedBox(
+                height: 2,
+                child: query.isNotEmpty && _searchLoading
+                    ? LinearProgressIndicator(
+                        key: const Key('search-progress'),
+                        minHeight: 2,
+                        color: t.accent,
+                        backgroundColor: t.surfaceMuted,
+                      )
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 4),
             Expanded(
               child: query.isNotEmpty
                   ? _SearchResultsBody(
                       query: query,
+                      results: _lastSearchResults,
+                      loading: _searchLoading,
+                      hasError: _searchError,
                       busy: _busy,
                       isJustAdded: _isItemJustAdded,
                       onSelect: _openFoodItemAmount,
                       onQuickAdd: _quickAddFoodItem,
+                      onLongPress: _showFavoriteMenu,
+                      onManualWithName: (name) => _openManual(initialName: name),
                     )
                   : _selectedCategory != null
                   ? _CategoryFoodsBody(
@@ -439,6 +620,7 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
                       onBack: () => setState(() => _selectedCategory = null),
                       onSelect: _openFoodItemAmount,
                       onQuickAdd: _quickAddFoodItem,
+                      onLongPress: _showFavoriteMenu,
                     )
                   : _DefaultSheetBody(
                       meal: widget.meal,
@@ -453,6 +635,7 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
                       onRepeatYesterday: _repeatYesterday,
                       onTapRecent: _openRecentAmount,
                       onQuickAddRecent: _quickAddRecent,
+                      onLongPressItem: _showFavoriteMenu,
                       onSelectCategory: (cat) => setState(() => _selectedCategory = cat),
                     ),
             ),
@@ -484,6 +667,7 @@ class _DefaultSheetBody extends ConsumerWidget {
     required this.onRepeatYesterday,
     required this.onTapRecent,
     required this.onQuickAddRecent,
+    required this.onLongPressItem,
     required this.onSelectCategory,
   });
 
@@ -499,11 +683,13 @@ class _DefaultSheetBody extends ConsumerWidget {
   final VoidCallback onRepeatYesterday;
   final ValueChanged<RecentFood> onTapRecent;
   final ValueChanged<RecentFood> onQuickAddRecent;
+  final ValueChanged<FoodItem> onLongPressItem;
   final ValueChanged<String> onSelectCategory;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = mf(context);
+    final favorites = ref.watch(favoriteFoodsProvider).value ?? const <RecentFood>[];
     final recentsAsync = ref.watch(recentFoodsProvider);
     final recents = recentsAsync.value;
     final recentsTitle = recents == null ? 'Son yediklerin' : 'Son yediklerin (${recents.length})';
@@ -527,6 +713,30 @@ class _DefaultSheetBody extends ConsumerWidget {
             );
           },
         ),
+        if (favorites.isNotEmpty) ...[
+          Text(
+            'Favoriler',
+            style: TextStyle(color: t.text, fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          for (var i = 0; i < favorites.length; i++)
+            FoodRow(
+              rowKey: Key('favorite-food-$i'),
+              addKey: Key('favorite-add-$i'),
+              title: favorites[i].name,
+              subtitle:
+                  '${portionLabel(favorites[i].item, favorites[i].amount, favorites[i].unit)} · ${formatInt(favorites[i].kcal)} kcal',
+              quickAddLabel: '${favorites[i].name} hızlı ekle',
+              busy: busy,
+              justAdded: isJustAdded(favorites[i]),
+              onTap: () => onTapRecent(favorites[i]),
+              onQuickAdd: () => onQuickAddRecent(favorites[i]),
+              onLongPress: _favoriteKey(favorites[i].item) != null
+                  ? () => onLongPressItem(favorites[i].item!)
+                  : null,
+            ),
+          const SizedBox(height: 12),
+        ],
         Semantics(
           button: true,
           label: recentsTitle,
@@ -594,6 +804,9 @@ class _DefaultSheetBody extends ConsumerWidget {
                 justAdded: isJustAdded(recents[i]),
                 onTap: () => onTapRecent(recents[i]),
                 onQuickAdd: () => onQuickAddRecent(recents[i]),
+                onLongPress: _favoriteKey(recents[i].item) != null
+                    ? () => onLongPressItem(recents[i].item!)
+                    : null,
               ),
             if (!showAllRecents && recents.length > 5)
               Align(
@@ -617,6 +830,19 @@ class _DefaultSheetBody extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         _CategoryGrid(onSelectCategory: onSelectCategory),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            key: const Key('food-category-other'),
+            onPressed: () => onSelectCategory('other'),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              foregroundColor: t.textMuted,
+            ),
+            child: const Text('Diğer'),
+          ),
+        ),
         const SizedBox(height: 8),
       ],
     );
@@ -641,9 +867,9 @@ class _CategoryGrid extends StatelessWidget {
         crossAxisSpacing: 8,
         childAspectRatio: 1.05,
       ),
-      itemCount: foodCategoryOrder.length,
+      itemCount: foodCategoryGridOrder.length,
       itemBuilder: (context, i) {
-        final category = foodCategoryOrder[i];
+        final category = foodCategoryGridOrder[i];
         final label = foodCategoryLabel(category);
         return Semantics(
           button: true,
@@ -674,7 +900,7 @@ class _CategoryGrid extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: t.text,
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w500,
                           height: 1.15,
                         ),
@@ -699,6 +925,7 @@ class _CategoryFoodsBody extends ConsumerWidget {
     required this.onBack,
     required this.onSelect,
     required this.onQuickAdd,
+    required this.onLongPress,
   });
 
   final String category;
@@ -707,6 +934,7 @@ class _CategoryFoodsBody extends ConsumerWidget {
   final VoidCallback onBack;
   final ValueChanged<FoodItem> onSelect;
   final ValueChanged<FoodItem> onQuickAdd;
+  final ValueChanged<FoodItem> onLongPress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -767,6 +995,7 @@ class _CategoryFoodsBody extends ConsumerWidget {
                       justAdded: isJustAdded(item),
                       onTap: () => onSelect(item),
                       onQuickAdd: () => onQuickAdd(item),
+                      onLongPress: _favoriteKey(item) != null ? () => onLongPress(item) : null,
                     );
                   },
                 ),
@@ -943,38 +1172,65 @@ class _RepeatMealCard extends StatelessWidget {
   }
 }
 
-class _SearchResultsBody extends ConsumerWidget {
+class _SearchResultsBody extends StatelessWidget {
   const _SearchResultsBody({
     required this.query,
+    required this.results,
+    required this.loading,
+    required this.hasError,
     required this.busy,
     required this.isJustAdded,
     required this.onSelect,
     required this.onQuickAdd,
+    required this.onLongPress,
+    required this.onManualWithName,
   });
 
   final String query;
+  final List<FoodItem>? results;
+  final bool loading;
+  final bool hasError;
   final bool busy;
   final bool Function(FoodItem) isJustAdded;
   final ValueChanged<FoodItem> onSelect;
   final ValueChanged<FoodItem> onQuickAdd;
+  final ValueChanged<FoodItem> onLongPress;
+  final ValueChanged<String> onManualWithName;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final t = mf(context);
-    final resultsAsync = ref.watch(foodSearchProvider(query));
-
-    if (resultsAsync.isLoading && !resultsAsync.hasValue) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (resultsAsync.hasError && !resultsAsync.hasValue) {
+    if (hasError) {
       return Center(
-        child: Text('Arama yapılamadı.', style: TextStyle(color: t.textMuted)),
+        child: Text('Arama yapılamadı.', style: TextStyle(color: t.textMuted, fontSize: 14)),
       );
     }
-    final items = resultsAsync.value ?? const <FoodItem>[];
+    final items = results;
+    if (items == null) {
+      return const SizedBox.shrink();
+    }
     if (items.isEmpty) {
+      if (loading) return const SizedBox.shrink();
       return Center(
-        child: Text('Eşleşen yemek bulunamadı.', style: TextStyle(color: t.textMuted)),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '"$query" bulunamadı.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: t.textMuted, fontSize: 14),
+              ),
+              const SizedBox(height: 16),
+              MfButton(
+                key: const Key('search-manual-add'),
+                label: 'Elle ekle: "$query"',
+                onPressed: busy ? null : () => onManualWithName(query),
+              ),
+            ],
+          ),
+        ),
       );
     }
     return ListView.builder(
@@ -992,6 +1248,7 @@ class _SearchResultsBody extends ConsumerWidget {
           justAdded: isJustAdded(item),
           onTap: () => onSelect(item),
           onQuickAdd: () => onQuickAdd(item),
+          onLongPress: _favoriteKey(item) != null ? () => onLongPress(item) : null,
         );
       },
     );

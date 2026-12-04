@@ -54,18 +54,23 @@ class _FakeFoodStore {
   _FakeFoodStore({
     List<LoggedFood> entries = const [],
     List<RecentFood> recents = const [],
+    List<RecentFood> favorites = const [],
     List<FoodItem> catalog = const [],
     Map<String, String> categories = const {},
+    this.onSearch,
   }) : entries = List.of(entries),
        recents = List.of(recents),
+       favorites = List.of(favorites),
        catalog = List.of(catalog),
        categories = Map.of(categories);
 
   final List<LoggedFood> entries;
   final List<RecentFood> recents;
+  final List<RecentFood> favorites;
   final List<FoodItem> catalog;
   final Map<String, String> categories;
   final List<FoodItem> customs = [];
+  final Future<List<FoodItem>> Function(String query)? onSearch;
   final StreamController<void> _changes = StreamController<void>.broadcast();
 
   void notify() {
@@ -124,10 +129,18 @@ class _FakeFoodQueries extends Fake implements FoodQueries {
       store.recents.take(limit).toList();
 
   @override
-  Future<List<FoodItem>> search(String userId, String query, {int limit = 30}) async => [
-    ...store.customs,
-    ...store.catalog,
-  ].where((f) => f.name.toLowerCase().contains(query.trim().toLowerCase())).take(limit).toList();
+  Future<List<RecentFood>> favorites(String userId) async => List.of(store.favorites);
+
+  @override
+  Future<List<FoodItem>> search(String userId, String query, {int limit = 30}) async {
+    if (store.onSearch != null) {
+      return store.onSearch!(query);
+    }
+    return [
+      ...store.customs,
+      ...store.catalog,
+    ].where((f) => f.name.toLowerCase().contains(query.trim().toLowerCase())).take(limit).toList();
+  }
 
   @override
   Future<List<FoodItem>> byCategory(String userId, String category) async => [
@@ -149,6 +162,7 @@ class _FakeFoodRepository extends Fake implements FoodRepository {
   final List<LoggedFood> restoreCalls = [];
   final List<({LocalDate from, LocalDate to, Meal meal})> copyCalls = [];
   final List<String> saveCustomCalls = [];
+  final List<({FoodItem item, bool favorite})> setFavoriteCalls = [];
   final Set<String> throwOnDeleteIds = {};
 
   @override
@@ -284,6 +298,43 @@ class _FakeFoodRepository extends Fake implements FoodRepository {
     store.customs.add(item);
     return item;
   }
+
+  @override
+  Future<void> setFavorite(FoodItem item, {required bool favorite}) async {
+    setFavoriteCalls.add((item: item, favorite: favorite));
+    final key = item.foodId ?? (item.customFoodId != null ? 'c:${item.customFoodId}' : null);
+    if (key == null) return;
+    if (favorite) {
+      final exists = store.favorites.any(
+        (r) =>
+            (r.item?.foodId ??
+                (r.item?.customFoodId != null ? 'c:${r.item!.customFoodId}' : null)) ==
+            key,
+      );
+      if (!exists) {
+        final portion = defaultPortion(item);
+        final calc = foodEntryCalc(item.per100, portion.amount, portion.unit);
+        final kcal = calc is FoodCalcOk ? calc.values.kcal : item.per100.kcalPer100g;
+        store.favorites.add(
+          RecentFood(
+            item: item,
+            name: item.name,
+            amount: portion.amount,
+            unit: portion.unit,
+            kcal: kcal,
+            lastAt: DateTime.utc(2026, 11, 28, 12, 0),
+          ),
+        );
+      }
+    } else {
+      store.favorites.removeWhere(
+        (r) =>
+            (r.item?.foodId ??
+                (r.item?.customFoodId != null ? 'c:${r.item!.customFoodId}' : null)) ==
+            key,
+      );
+    }
+  }
 }
 
 class _FixedToday extends TodayNotifier {
@@ -310,8 +361,10 @@ Future<({_FakeFoodStore store, _FakeFoodRepository repo})> _pump(
   WidgetTester tester, {
   List<LoggedFood> entries = const [],
   List<RecentFood> recents = const [],
+  List<RecentFood> favorites = const [],
   List<FoodItem> catalog = const [_chickenItem],
   Map<String, String> categories = const {},
+  Future<List<FoodItem>> Function(String query)? onSearch,
   Today today = const Today(date: _todayDate, minutes: 13 * 60 + 30),
 }) async {
   tester.view.physicalSize = const Size(400, 900);
@@ -321,8 +374,10 @@ Future<({_FakeFoodStore store, _FakeFoodRepository repo})> _pump(
   final store = _FakeFoodStore(
     entries: entries,
     recents: recents,
+    favorites: favorites,
     catalog: catalog,
     categories: categories,
+    onSearch: onSearch,
   );
   addTearDown(store.dispose);
   final queries = _FakeFoodQueries(store);
@@ -666,8 +721,21 @@ void main() {
     expect(find.byKey(const Key('recent-food-0')), findsOneWidget);
   });
 
-  testWidgets('kategori ızgarası 4 sütunda 17 kategoriyi ≥48 dp hücrelerle gösterir', (t) async {
-    await _pump(t);
+  testWidgets('category grid shows 16 tiles and other link', (t) async {
+    const otherItem = FoodItem(
+      foodId: 'f-other',
+      name: 'Tahin pekmez',
+      per100: FoodNutrients(
+        kcalPer100g: 400,
+        proteinPer100g: 10,
+        carbPer100g: 50,
+        fatPer100g: 18,
+        defaultServingGrams: 0,
+      ),
+      servingGrams: 0,
+      servingLabel: '',
+    );
+    await _pump(t, catalog: const [otherItem], categories: const {'f-other': 'other'});
 
     await t.tap(find.byKey(const Key('meal-add-lunch')));
     await t.pumpAndSettle();
@@ -678,8 +746,10 @@ void main() {
     final delegate = grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
     expect(delegate.crossAxisCount, 4);
     expect(foodCategoryOrder, hasLength(17));
+    expect(foodCategoryGridOrder, hasLength(16));
+    expect(foodCategoryGridOrder, isNot(contains('other')));
 
-    for (final cat in foodCategoryOrder) {
+    for (final cat in foodCategoryGridOrder) {
       final cell = find.byKey(Key('food-category-$cat'));
       await t.ensureVisible(cell);
       expect(cell, findsOneWidget);
@@ -692,6 +762,18 @@ void main() {
       expect(size.width, greaterThanOrEqualTo(48));
       expect(size.height, greaterThanOrEqualTo(48));
     }
+
+    final otherLink = find.byKey(const Key('food-category-other'));
+    await t.ensureVisible(otherLink);
+    await t.pumpAndSettle();
+    expect(otherLink, findsOneWidget);
+    expect(find.descendant(of: gridFinder, matching: otherLink), findsNothing);
+    expect(find.descendant(of: otherLink, matching: find.text('Diğer')), findsOneWidget);
+
+    await t.tap(otherLink);
+    await t.pumpAndSettle();
+
+    expect(find.text('Tahin pekmez'), findsOneWidget);
   });
 
   testWidgets('kategori listesi geri döner, + varsayılan porsiyon ekler, satır miktar açar', (
@@ -1116,5 +1198,216 @@ void main() {
 
     expect(find.byType(SnackBar), findsNothing);
     expect(find.textContaining('eklendi'), findsNothing);
+  });
+
+  testWidgets('search keeps previous results while loading', (t) async {
+    final secondCompleter = Completer<List<FoodItem>>();
+    await _pump(
+      t,
+      onSearch: (q) async {
+        if (q == 'tav') return [_chickenItem];
+        if (q == 'tavu') return secondCompleter.future;
+        return const [];
+      },
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+
+    await t.enterText(find.byKey(const Key('food-search-field')), 'tav');
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pumpAndSettle();
+
+    expect(find.text('Tavuk göğsü'), findsOneWidget);
+    expect(find.byKey(const Key('search-progress')), findsNothing);
+
+    await t.enterText(find.byKey(const Key('food-search-field')), 'tavu');
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pump();
+
+    expect(find.text('Tavuk göğsü'), findsOneWidget);
+    expect(find.byKey(const Key('search-progress')), findsOneWidget);
+
+    secondCompleter.complete(const []);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('search-progress')), findsNothing);
+  });
+
+  testWidgets('stale search result does not replace newer one', (t) async {
+    final slowTa = Completer<List<FoodItem>>();
+    const staleItem = FoodItem(
+      foodId: 'f-tahini',
+      name: 'Tahin',
+      per100: FoodNutrients(
+        kcalPer100g: 595,
+        proteinPer100g: 17,
+        carbPer100g: 21,
+        fatPer100g: 53,
+        defaultServingGrams: 0,
+      ),
+      servingGrams: 0,
+      servingLabel: '',
+    );
+    await _pump(
+      t,
+      onSearch: (q) async {
+        if (q == 'ta') return slowTa.future;
+        if (q == 'tav') return [_chickenItem];
+        return const [];
+      },
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+
+    await t.enterText(find.byKey(const Key('food-search-field')), 'ta');
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pump();
+
+    await t.enterText(find.byKey(const Key('food-search-field')), 'tav');
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pumpAndSettle();
+
+    expect(find.text('Tavuk göğsü'), findsOneWidget);
+    expect(find.text('Tahin'), findsNothing);
+
+    slowTa.complete([staleItem]);
+    await t.pumpAndSettle();
+
+    expect(find.text('Tavuk göğsü'), findsOneWidget);
+    expect(find.text('Tahin'), findsNothing);
+  });
+
+  testWidgets('no result offers manual add with name', (t) async {
+    await _pump(t, catalog: const [_chickenItem]);
+
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
+    await t.pumpAndSettle();
+
+    await t.enterText(find.byKey(const Key('food-search-field')), 'levrek ızgara');
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pumpAndSettle();
+
+    expect(find.text('"levrek ızgara" bulunamadı.'), findsOneWidget);
+    expect(find.byKey(const Key('search-manual-add')), findsOneWidget);
+    expect(find.text('Elle ekle: "levrek ızgara"'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('search-manual-add')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('manual-name')), findsOneWidget);
+    final nameField = t.widget<TextField>(find.byKey(const Key('manual-name')));
+    expect(nameField.controller?.text, 'levrek ızgara');
+  });
+
+  testWidgets('favorites section lists favorites above recents', (t) async {
+    final env = await _pump(
+      t,
+      favorites: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 200,
+          unit: AmountUnit.g,
+          kcal: 330,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+      ],
+      recents: [
+        RecentFood(
+          item: _oatsItem,
+          name: 'Yulaf',
+          amount: 100,
+          unit: AmountUnit.g,
+          kcal: 389,
+          lastAt: DateTime.utc(2026, 11, 27, 8, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Favoriler'), findsOneWidget);
+    expect(find.byKey(const Key('favorite-food-0')), findsOneWidget);
+    expect(find.text('Tavuk göğsü'), findsOneWidget);
+
+    final favY = t.getTopLeft(find.text('Favoriler')).dy;
+    final recentsY = t.getTopLeft(find.byKey(const Key('recents-toggle'))).dy;
+    expect(favY, lessThan(recentsY));
+
+    await t.tap(find.byKey(const Key('favorite-add-0')));
+    await t.pumpAndSettle();
+
+    expect(env.repo.addCalls, hasLength(1));
+    expect(env.repo.addCalls.single.name, 'Tavuk göğsü');
+    expect(env.repo.addCalls.single.amount, 200);
+    expect(env.repo.addCalls.single.unit, AmountUnit.g);
+    expect(env.repo.addCalls.single.grams, 200);
+    expect(env.repo.addCalls.single.kcal, 330);
+  });
+
+  testWidgets('no favorites section when empty', (t) async {
+    await _pump(
+      t,
+      recents: [
+        RecentFood(
+          item: _oatsItem,
+          name: 'Yulaf',
+          amount: 100,
+          unit: AmountUnit.g,
+          kcal: 389,
+          lastAt: DateTime.utc(2026, 11, 27, 8, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Favoriler'), findsNothing);
+    expect(find.byKey(const Key('favorite-food-0')), findsNothing);
+  });
+
+  testWidgets('long press toggles favorite', (t) async {
+    final env = await _pump(
+      t,
+      recents: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 200,
+          unit: AmountUnit.g,
+          kcal: 330,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
+    await t.pumpAndSettle();
+
+    await t.longPress(find.byKey(const Key('recent-food-0')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Favorilere ekle'), findsOneWidget);
+    await t.tap(find.text('Favorilere ekle'));
+    await t.pumpAndSettle();
+
+    expect(env.repo.setFavoriteCalls, hasLength(1));
+    expect(env.repo.setFavoriteCalls.single.item.foodId, _chickenItem.foodId);
+    expect(env.repo.setFavoriteCalls.single.favorite, isTrue);
+    expect(find.text('Favoriler'), findsOneWidget);
+
+    await t.longPress(find.byKey(const Key('favorite-food-0')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Favorilerden çıkar'), findsOneWidget);
+    await t.tap(find.text('Favorilerden çıkar'));
+    await t.pumpAndSettle();
+
+    expect(env.repo.setFavoriteCalls, hasLength(2));
+    expect(env.repo.setFavoriteCalls.last.favorite, isFalse);
+    expect(find.text('Favoriler'), findsNothing);
   });
 }

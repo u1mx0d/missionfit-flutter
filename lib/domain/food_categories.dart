@@ -22,6 +22,26 @@ const List<String> foodCategoryOrder = [
   'other',
 ];
 
+/// Kategori ızgarasında gösterilen 16 kategori (`'other'` ızgara altında bağlantı olarak yer alır).
+const List<String> foodCategoryGridOrder = [
+  'fish',
+  'meat',
+  'main_dish',
+  'soup',
+  'legume',
+  'vegetable',
+  'fruit',
+  'grain',
+  'bread',
+  'breakfast',
+  'egg_dairy',
+  'nut',
+  'snack',
+  'dessert',
+  'fast_food',
+  'drink',
+];
+
 /// Kategori anahtarı → Türkçe görünen ad.
 const Map<String, String> foodCategoryLabels = {
   'fish': 'Balık',

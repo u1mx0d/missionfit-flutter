@@ -21,6 +21,13 @@ import '../training/value_entry_sheet.dart';
 
 double _round1(double v) => jsRound(v * 10) / 10;
 
+String? _favoriteKey(FoodItem? item) {
+  if (item == null) return null;
+  if (item.foodId != null) return item.foodId;
+  if (item.customFoodId != null) return 'c:${item.customFoodId}';
+  return null;
+}
+
 /// Miktar ekranı parametreleri: yeni ekleme ([FoodAmountArgs.add]) veya düzenleme
 /// ([FoodAmountArgs.edit]).
 class FoodAmountArgs {
@@ -113,6 +120,7 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
   late final String _timeZone = ref.read(profileProvider).value?.timezone ?? defaultTimeZone;
   late int _minutes = parseLocalTime(localTimeInZone(widget.args.loggedAt, _timeZone)) ?? 12 * 60;
   bool _busy = false;
+  bool _togglingFavorite = false;
 
   bool get _isEdit => widget.args.entry != null;
 
@@ -381,6 +389,30 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
     }
   }
 
+  Future<void> _toggleFavorite() async {
+    final item = _item;
+    final favKey = _favoriteKey(item);
+    if (item == null || favKey == null || _togglingFavorite) return;
+    final current =
+        ref.read(isFavoriteProvider(favKey)).value ??
+        (ref.read(favoriteFoodsProvider).value?.any((r) => _favoriteKey(r.item) == favKey) ??
+            false);
+    setState(() => _togglingFavorite = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(foodRepositoryProvider).setFavorite(item, favorite: !current);
+      if (mounted) ref.invalidate(favoriteFoodsProvider);
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Favori güncellenemedi. Tekrar dene.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _togglingFavorite = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = mf(context);
@@ -388,6 +420,12 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
     final values = _computeValues();
     final title = _item?.name ?? widget.args.entry?.name ?? '';
     final supportsServing = _servingGrams > 0;
+    final favKey = _favoriteKey(_item);
+    final isFav =
+        favKey != null &&
+        (ref.watch(isFavoriteProvider(favKey)).value ??
+            (ref.watch(favoriteFoodsProvider).value?.any((r) => _favoriteKey(r.item) == favKey) ??
+                false));
 
     return Scaffold(
       backgroundColor: hasBg ? Colors.transparent : t.background,
@@ -400,6 +438,24 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
           title,
           style: TextStyle(fontFamily: t.displayFont, fontWeight: FontWeight.w700),
         ),
+        actions: [
+          if (favKey != null)
+            MergeSemantics(
+              child: Semantics(
+                toggled: isFav,
+                child: IconButton(
+                  key: const Key('favorite-toggle'),
+                  onPressed: _togglingFavorite ? null : _toggleFavorite,
+                  tooltip: isFav ? 'Favorilerden çıkar' : 'Favorilere ekle',
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  icon: Icon(
+                    isFav ? Icons.star : Icons.star_border,
+                    color: isFav ? t.accent : t.text,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
       body: SafeArea(
         top: false,
