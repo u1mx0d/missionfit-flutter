@@ -287,7 +287,7 @@ class _RestClockState extends ConsumerState<_RestClock> with SingleTickerProvide
                     const SizedBox(height: 6),
                     Text(
                       'KALAN · ${formatSeconds(total)}',
-                      style: TextStyle(color: t.textMuted, fontSize: 11, letterSpacing: 1.8),
+                      style: TextStyle(color: t.textMuted, fontSize: 12, letterSpacing: 1.8),
                     ),
                   ],
                 ),

@@ -24,6 +24,8 @@ import 'package:missionfit/ui/training/training_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 
+import 'min_font.dart';
+
 const _muscleNames = {
   'chest': 'Göğüs kası',
   'shoulders': 'Omuz kası',
@@ -371,6 +373,10 @@ Future<void> _scrollUp(WidgetTester t) async {
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
+  testWidgets('no training text below 12pt: tab', (t) async {
+    await _pump(t);
+    expectNoTextBelow12(t);
+  });
 
   test('formatDayRange', () {
     expect(formatDayRange('2026-11-16', '2026-11-22'), '16–22 Kasım');

@@ -19,6 +19,8 @@ import 'package:missionfit/ui/theme/mf_theme.dart';
 import 'package:missionfit/ui/theme/tokens.dart' show fontDoto;
 import 'package:missionfit/ui/training/training_routes.dart';
 
+import 'min_font.dart';
+
 final _start = DateTime.utc(2026, 11, 20, 10);
 
 SessionSummaryData _data({int? kcal = 210}) => SessionSummaryData(
@@ -185,6 +187,11 @@ Future<void> _scrollTo(WidgetTester t, Finder f) async {
 }
 
 void main() {
+  testWidgets('no training text below 12pt: summary (mono)', (t) async {
+    await _pump(t, family: ThemeFamily.mono);
+    expectNoTextBelow12(t);
+  });
+
   testWidgets('süre, set, hacim (kg), kalori ve bu oturumun maketi', (t) async {
     final ctx = await _pump(t);
     expect(ctx.queries.asked, contains('s1'));

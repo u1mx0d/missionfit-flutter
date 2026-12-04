@@ -20,6 +20,8 @@ import 'package:missionfit/ui/theme/app_theme.dart';
 import 'package:missionfit/ui/theme/mf_theme.dart';
 import 'package:missionfit/ui/training/training_routes.dart';
 
+import 'min_font.dart';
+
 const _bench = PlannedExercise(
   exerciseId: 'bench',
   tracking: 'weight_reps',
@@ -382,6 +384,11 @@ Finder get _complete => find.widgetWithText(FilledButton, 'Seti tamamla');
 bool _enabled(WidgetTester t) => t.widget<FilledButton>(_complete).onPressed != null;
 
 void main() {
+  testWidgets('no training text below 12pt: focus (mono)', (t) async {
+    await _pump(t, family: ThemeFamily.mono);
+    expectNoTextBelow12(t);
+  });
+
   group('Açılış', () {
     testWidgets('ilk hareket, değerler öneriden', (t) async {
       await _pump(t);

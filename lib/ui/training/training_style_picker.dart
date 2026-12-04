@@ -174,7 +174,7 @@ class _StyleCard extends StatelessWidget {
                           'ANA',
                           style: TextStyle(
                             color: t.onAccent,
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
                         ),

@@ -498,11 +498,7 @@ class _FocusScreenState extends ConsumerState<FocusScreen> with WidgetsBindingOb
       children: [
         Text(
           mono ? turkishUpper(caption) : caption,
-          style: TextStyle(
-            color: t.textMuted,
-            fontSize: mono ? 11 : 12,
-            letterSpacing: mono ? 1.5 : 0,
-          ),
+          style: TextStyle(color: t.textMuted, fontSize: 12, letterSpacing: mono ? 1.5 : 0),
         ),
         const SizedBox(height: 4),
         Text(

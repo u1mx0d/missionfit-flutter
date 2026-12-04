@@ -134,7 +134,7 @@ class _Body extends ConsumerWidget {
           _label(t, 'Antrenman bitti'),
           style: TextStyle(
             color: t.textMuted,
-            fontSize: mono ? 11 : 13,
+            fontSize: mono ? 12 : 13,
             letterSpacing: mono ? 1.6 : 0.2,
             fontWeight: FontWeight.w600,
           ),
@@ -311,7 +311,7 @@ class _Stat extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: t.textMuted,
-              fontSize: mono ? 11 : 13,
+              fontSize: mono ? 12 : 13,
               letterSpacing: mono ? 1.5 : 0,
             ),
           ),

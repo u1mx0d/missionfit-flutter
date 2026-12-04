@@ -25,6 +25,8 @@ import 'package:missionfit/ui/theme/tokens.dart' show contrastRatio;
 import 'package:missionfit/ui/training/rest_screen.dart';
 import 'package:missionfit/ui/training/training_routes.dart';
 
+import 'min_font.dart';
+
 const _bench = PlannedExercise(
   exerciseId: 'bench',
   tracking: 'weight_reps',
@@ -319,6 +321,13 @@ Future<void> _startRest(
 Finder _text(String s) => find.text(s);
 
 void main() {
+  testWidgets('no training text below 12pt: rest (mono)', (t) async {
+    final ctx = await _pump(t, family: ThemeFamily.mono);
+    await _startRest(t, ctx);
+    await t.pump(const Duration(seconds: 1));
+    expectNoTextBelow12(t);
+  });
+
   testWidgets('dinlenme odak modunun üstünde tam ekran açılır; sayaç ve toplam', (t) async {
     final ctx = await _pump(t);
     await _startRest(t, ctx);
