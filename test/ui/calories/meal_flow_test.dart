@@ -338,4 +338,30 @@ void main() {
     await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
     expect(t.takeException(), isNull);
   });
+
+  testWidgets('empty meal name and empty label use textMuted without opacity', (t) async {
+    const family = ThemeFamily.canli;
+    const brightness = Brightness.dark;
+    final theme = MfTheme.build(family, brightness, AccentColor.yesil);
+
+    await _pumpFlow(
+      t,
+      minutesOfDay: 13 * 60,
+      isToday: true,
+      family: family,
+      brightness: brightness,
+    );
+
+    final breakfastTitle = t.widget<Text>(find.text('Kahvaltı'));
+    expect(breakfastTitle.style?.color, theme.textMuted);
+
+    final lunchTitle = t.widget<Text>(find.text('Öğle'));
+    expect(lunchTitle.style?.color, theme.accent);
+
+    final emptyLabels = t.widgetList<Text>(find.text('boş')).toList();
+    expect(emptyLabels, hasLength(4));
+    for (final emptyText in emptyLabels) {
+      expect(emptyText.style?.color, theme.textMuted);
+    }
+  });
 }

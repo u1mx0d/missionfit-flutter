@@ -160,7 +160,7 @@ class _CalendarSheetState extends ConsumerState<CalendarSheet> {
                             key: Key('calendar-weekday-$i'),
                             style: TextStyle(
                               color: t.textMuted,
-                              fontSize: 11,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
                           ),

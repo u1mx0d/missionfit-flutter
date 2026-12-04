@@ -275,7 +275,7 @@ class _DayCell extends StatelessWidget {
                   weekdayLabel,
                   style: TextStyle(
                     color: isSelected ? t.text : t.textMuted,
-                    fontSize: 10,
+                    fontSize: 12,
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
@@ -325,4 +325,4 @@ class _DayCell extends StatelessWidget {
 double _dayCircle(TextScaler ts) => math.max(24, ts.scale(12) * 1.7);
 
 /// Şerit yüksekliği: etiket + 4 + çubuk alanı 30 + 5 + gün dairesi + pay.
-double _stripHeight(TextScaler ts) => ts.scale(10) * 1.4 + 4 + 30 + 5 + _dayCircle(ts) + 8;
+double _stripHeight(TextScaler ts) => ts.scale(12) * 1.4 + 4 + 30 + 5 + _dayCircle(ts) + 8;

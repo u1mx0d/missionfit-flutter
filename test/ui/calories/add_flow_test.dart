@@ -1410,4 +1410,87 @@ void main() {
     expect(env.repo.setFavoriteCalls.last.favorite, isFalse);
     expect(find.text('Favoriler'), findsNothing);
   });
+
+  testWidgets('no calorie text below 12pt', (t) async {
+    void checkNoFontBelow12() {
+      void checkSpan(InlineSpan span) {
+        final size = span.style?.fontSize;
+        if (size != null) {
+          expect(size, greaterThanOrEqualTo(12), reason: 'Span "${span.toPlainText()}" < 12pt');
+        }
+        if (span is TextSpan && span.children != null) {
+          for (final child in span.children!) {
+            checkSpan(child);
+          }
+        }
+      }
+
+      final richTexts = t.widgetList<RichText>(find.byType(RichText)).toList();
+      expect(richTexts, isNotEmpty);
+      for (final rich in richTexts) {
+        checkSpan(rich.text);
+      }
+    }
+
+    await _pump(
+      t,
+      entries: [
+        LoggedFood(
+          id: 'y-lunch',
+          date: _yesterdayDate,
+          meal: Meal.lunch,
+          name: 'Tavuk göğsü',
+          foodId: _chickenItem.foodId,
+          amount: 150,
+          unit: AmountUnit.g,
+          grams: 150,
+          kcal: 248,
+          protein: 46.5,
+          carb: 0,
+          fat: 5.4,
+          loggedAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+      ],
+      favorites: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 1,
+          unit: AmountUnit.serving,
+          kcal: 248,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+      ],
+      recents: [
+        RecentFood(
+          item: _oatsItem,
+          name: 'Yulaf',
+          amount: 100,
+          unit: AmountUnit.g,
+          kcal: 389,
+          lastAt: DateTime.utc(2026, 11, 27, 8, 0),
+        ),
+      ],
+      catalog: const [_chickenItem, _oatsItem],
+      categories: const {'f-chicken': 'meat', 'f-oats': 'grain'},
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-lunch')));
+    await t.pumpAndSettle();
+    checkNoFontBelow12();
+
+    final meatCategory = find.byKey(const Key('food-category-meat'));
+    await t.ensureVisible(meatCategory);
+    await t.pumpAndSettle();
+    await t.tap(meatCategory);
+    await t.pumpAndSettle();
+    checkNoFontBelow12();
+
+    await t.tap(find.byKey(const Key('category-back-button')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('food-search-field')), 'tav');
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pumpAndSettle();
+    checkNoFontBelow12();
+  });
 }

@@ -122,7 +122,8 @@ class MfTheme extends ThemeExtension<MfTheme> {
       // protein vurgu rengi, karb ve yağ iki nötr ton.
       macroProtein: resolvedAccent,
       macroCarb: dark ? const Color(0xFFD4D4D4) : const Color(0xFF44403C),
-      macroFat: dark ? const Color(0xFF8A8A8A) : const Color(0xFF78716C),
+      // Açık zeminde 4,5:1 için #78716C'den biraz koyu (4,96 / 5,13).
+      macroFat: dark ? const Color(0xFF8A8A8A) : const Color(0xFF6E6863),
       dot: p.dot,
       // Degrade vurgu renginden türetilir; vurgu değişince zemin de ona uyar.
       gradientTop: p.gradientTop == null

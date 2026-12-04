@@ -213,7 +213,7 @@ class ValueStepper extends StatelessWidget {
                       ),
                       Text(
                         unit.toUpperCase(),
-                        style: TextStyle(fontSize: 11, letterSpacing: 1.6, color: t.textMuted),
+                        style: TextStyle(fontSize: 12, letterSpacing: 1.6, color: t.textMuted),
                       ),
                       if (hasHint)
                         Text(

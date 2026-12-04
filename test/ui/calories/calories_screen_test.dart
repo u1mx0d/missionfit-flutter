@@ -12,6 +12,7 @@ import 'package:missionfit/domain/dates.dart';
 import 'package:missionfit/domain/food.dart';
 import 'package:missionfit/domain/nutrition.dart';
 import 'package:missionfit/domain/week.dart';
+import 'package:missionfit/ui/calories/calorie_summary.dart';
 import 'package:missionfit/ui/calories/calories_screen.dart';
 import 'package:missionfit/ui/theme/accents.dart';
 import 'package:missionfit/ui/theme/app_theme.dart';
@@ -720,5 +721,70 @@ void main() {
         }
       }
     }
+  });
+
+  testWidgets('no calorie text below 12pt', (t) async {
+    final foods = [
+      _entry(
+        id: '1',
+        date: _todayDate,
+        meal: Meal.breakfast,
+        name: 'Yulaf',
+        kcal: 520,
+        protein: 140,
+        carb: 60,
+        fat: 14,
+        loggedAt: DateTime.utc(2026, 11, 28, 8, 10),
+      ),
+    ];
+
+    await _pump(
+      t,
+      foodsByDate: {_todayDate: foods},
+      burnedByDate: {_todayDate: 320},
+      profile: _profile(calorieTarget: 2400, proteinTargetG: 120),
+    );
+
+    void checkSpan(InlineSpan span) {
+      final size = span.style?.fontSize;
+      if (size != null) {
+        expect(size, greaterThanOrEqualTo(12), reason: 'Span "${span.toPlainText()}" < 12pt');
+      }
+      if (span is TextSpan && span.children != null) {
+        for (final child in span.children!) {
+          checkSpan(child);
+        }
+      }
+    }
+
+    final richTexts = t.widgetList<RichText>(find.byType(RichText)).toList();
+    expect(richTexts, isNotEmpty);
+    for (final rich in richTexts) {
+      checkSpan(rich.text);
+    }
+  });
+
+  testWidgets('numbers scale up to 1.3', (t) async {
+    final foods = [
+      _entry(
+        id: '1',
+        date: _todayDate,
+        meal: Meal.breakfast,
+        name: 'Yulaf',
+        kcal: 1650,
+        loggedAt: DateTime.utc(2026, 11, 28, 8, 10),
+      ),
+    ];
+
+    await _pump(t, foodsByDate: {_todayDate: foods}, textScale: 2.0);
+
+    final takenFinder = find.descendant(
+      of: find.byType(CalorieSummary),
+      matching: find.text('1.650'),
+    );
+    expect(takenFinder, findsOneWidget);
+    final takenElement = t.element(takenFinder);
+    expect(MediaQuery.textScalerOf(takenElement).scale(10), closeTo(13.0, 0.01));
+    expect(t.takeException(), isNull);
   });
 }

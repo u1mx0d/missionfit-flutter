@@ -429,4 +429,36 @@ void main() {
     expect(MediaQuery.textScalerOf(kcalElement).scale(10), closeTo(13.0, 0.01));
     expect(t.takeException(), isNull);
   });
+
+  testWidgets('no calorie text below 12pt', (t) async {
+    await _pumpAmount(
+      t,
+      args: FoodAmountArgs.add(
+        item: _chickenItem,
+        meal: Meal.lunch,
+        date: '2026-11-28',
+        loggedAt: DateTime.utc(2026, 11, 28, 12, 0),
+        initialAmount: 1,
+        initialUnit: AmountUnit.serving,
+      ),
+    );
+
+    void checkSpan(InlineSpan span) {
+      final size = span.style?.fontSize;
+      if (size != null) {
+        expect(size, greaterThanOrEqualTo(12), reason: 'Span "${span.toPlainText()}" < 12pt');
+      }
+      if (span is TextSpan && span.children != null) {
+        for (final child in span.children!) {
+          checkSpan(child);
+        }
+      }
+    }
+
+    final richTexts = t.widgetList<RichText>(find.byType(RichText)).toList();
+    expect(richTexts, isNotEmpty);
+    for (final rich in richTexts) {
+      checkSpan(rich.text);
+    }
+  });
 }

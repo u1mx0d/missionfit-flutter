@@ -16,7 +16,7 @@ import '../../domain/value_input.dart';
 import '../components/dot_grid.dart';
 import '../components/mf_button.dart';
 import '../theme/mf_theme.dart';
-import '../training/focus_steppers.dart';
+import '../training/focus_steppers.dart' show ValueStepper;
 import '../training/value_entry_sheet.dart';
 
 double _round1(double v) => jsRound(v * 10) / 10;
@@ -514,7 +514,7 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
                               'MİKTAR',
                               style: TextStyle(
                                 color: t.textMuted,
-                                fontSize: 10,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w600,
                                 letterSpacing: 1.6,
                               ),
@@ -578,7 +578,7 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
                         'ÖĞÜN',
                         style: TextStyle(
                           color: t.textMuted,
-                          fontSize: 10,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 1.6,
                         ),

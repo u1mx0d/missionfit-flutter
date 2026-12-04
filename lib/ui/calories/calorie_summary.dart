@@ -281,22 +281,26 @@ class _StatCell extends StatelessWidget {
               label,
               style: TextStyle(
                 color: t.textMuted,
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 1.6,
               ),
             ),
             const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                value,
-                style: TextStyle(
-                  color: color,
-                  fontFamily: fontFamily,
-                  fontSize: 32,
-                  height: 1.05,
-                  fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
+            // Büyük sayılar telefon yazı ölçeğinde 1,3'e kadar büyür; FittedBox taşma emniyeti.
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    color: color,
+                    fontFamily: fontFamily,
+                    fontSize: 32,
+                    height: 1.05,
+                    fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
+                  ),
                 ),
               ),
             ),
@@ -396,48 +400,51 @@ class _MacroCell extends StatelessWidget {
               label,
               style: TextStyle(
                 color: t.textMuted,
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 1.6,
               ),
             ),
             const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: g,
-                          style: TextStyle(
-                            color: t.text,
-                            fontFamily: mono ? t.numberFont : t.displayFont,
-                            fontSize: 16,
-                            height: 1.05,
-                            fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: g,
+                            style: TextStyle(
+                              color: t.text,
+                              fontFamily: mono ? t.numberFont : t.displayFont,
+                              fontSize: 16,
+                              height: 1.05,
+                              fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
+                            ),
                           ),
-                        ),
-                        TextSpan(
-                          text: tg == null ? ' g' : ' / ${formatInt(tg)} g',
-                          style: TextStyle(color: t.textMuted, fontSize: 11),
-                        ),
-                      ],
+                          TextSpan(
+                            text: tg == null ? ' g' : ' / ${formatInt(tg)} g',
+                            style: TextStyle(color: t.textMuted, fontSize: 12),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  if (over > 0) ...[
-                    const SizedBox(width: 4),
-                    Text(
-                      '+${formatInt(over)}',
-                      key: Key('macro-over-$label'),
-                      style: TextStyle(color: t.textMuted, fontSize: 12),
-                    ),
+                    if (over > 0) ...[
+                      const SizedBox(width: 4),
+                      Text(
+                        '+${formatInt(over)}',
+                        key: Key('macro-over-$label'),
+                        style: TextStyle(color: t.textMuted, fontSize: 12),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
             const SizedBox(height: 6),

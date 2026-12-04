@@ -806,19 +806,13 @@ class _EmptyMealRow extends StatelessWidget {
                     Text(
                       mealName,
                       style: TextStyle(
-                        // Boş öğün soluk ama okunur: ad belirgin, "boş" ikincil.
-                        color: isCurrent ? t.accent : t.text.withValues(alpha: 0.6),
+                        // Boş öğün adı ve "boş" saydamlık olmadan ikincil renkte (şu anki hariç).
+                        color: isCurrent ? t.accent : t.textMuted,
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text(
-                      'boş',
-                      style: TextStyle(
-                        color: t.textMuted.withValues(alpha: isCurrent ? 0.85 : 0.7),
-                        fontSize: 13,
-                      ),
-                    ),
+                    Text('boş', style: TextStyle(color: t.textMuted, fontSize: 13)),
                   ],
                 ),
               ),
