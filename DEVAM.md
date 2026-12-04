@@ -129,3 +129,10 @@ Modüller aynı kalıyor:
 - **Kalan: Görev 8, telefonda deneme.** APK derlendi (`build/app/outputs/flutter-apk/app-debug.apk`), telefon bağlı değildi → `adb install -r`.
 - Antrenman sekmesi de denetlendi (konuşmada 10 madde): en büyükleri "Antrenmana başla" ilk ekranda görünmüyor, hareket seçimi boş açılıyor, seçilenler görünmüyor, antrenmanda hareket çıkarılamıyor. Kalori denemesinden sonra Antrenman için tasarım + plan.
 - Sonra: Aşama 4 (Görevler); tasarımda senaryo yürüyüşü + kontrol listesi zorunlu (hafıza `design-flow-walkthrough`).
+
+## 2026-12-04 (devam): Antrenman UX düzeltmeleri kodu bitti
+- Spec `docs/superpowers/specs/2026-12-04-antrenman-ux-duzeltmeleri-design.md`, plan `docs/superpowers/plans/2026-12-04-antrenman-ux-duzeltmeleri.md`. 5 kod görevi tamam (1078 test).
+- Sekmede üstte başlat bloğu (Başla / Tekrarla / Hazır programlar penceresi), maket ipucu bir kez; seçim ekranı "Son yaptıkların" + seçilenler şeridi + akıcı arama; antrenmanda hareket çıkar/sırala; 12 pt.
+- Telefon raporu düzeltildi: pencereler yüzen alt barın altında kalıyordu → kök navigatör (ekleme, takvim, avatar, program pencereleri).
+- **Kalan: telefonda birlikte deneme (Kalori Görev 8 + Antrenman Görev 6).** APK derli: `adb install -r build/app/outputs/flutter-apk/app-debug.apk`.
+- Sonra: Aşama 4 (Görevler) beyin fırtınası.
