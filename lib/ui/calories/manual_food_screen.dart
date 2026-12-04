@@ -165,7 +165,7 @@ class _ManualFoodScreenState extends ConsumerState<ManualFoodScreen> {
           fat: fat,
         );
       }
-      await repo.add(
+      final saved = await repo.add(
         date: target.date,
         meal: target.meal,
         loggedAt: target.loggedAt,
@@ -181,7 +181,7 @@ class _ManualFoodScreenState extends ConsumerState<ManualFoodScreen> {
         manualKcal: customItem != null,
       );
       ref.invalidate(recentFoodsProvider);
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) Navigator.of(context).pop(saved);
     } catch (_) {
       if (mounted) {
         setState(() => _busy = false);

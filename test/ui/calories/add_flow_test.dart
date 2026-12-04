@@ -36,6 +36,20 @@ const _chickenItem = FoodItem(
   servingLabel: '1 porsiyon (150 g)',
 );
 
+const _oatsItem = FoodItem(
+  foodId: 'f-oats',
+  name: 'Yulaf',
+  per100: FoodNutrients(
+    kcalPer100g: 389,
+    proteinPer100g: 17,
+    carbPer100g: 66,
+    fatPer100g: 7,
+    defaultServingGrams: 0,
+  ),
+  servingGrams: 0,
+  servingLabel: '',
+);
+
 class _FakeFoodStore {
   _FakeFoodStore({
     List<LoggedFood> entries = const [],
@@ -135,6 +149,7 @@ class _FakeFoodRepository extends Fake implements FoodRepository {
   final List<LoggedFood> restoreCalls = [];
   final List<({LocalDate from, LocalDate to, Meal meal})> copyCalls = [];
   final List<String> saveCustomCalls = [];
+  final Set<String> throwOnDeleteIds = {};
 
   @override
   Future<LoggedFood> add({
@@ -185,6 +200,7 @@ class _FakeFoodRepository extends Fake implements FoodRepository {
 
   @override
   Future<void> delete(String id) async {
+    if (throwOnDeleteIds.contains(id)) throw StateError('Zaten silinmiş: $id');
     store.entries.removeWhere((x) => x.id == id);
     deleteCalls.add(id);
     store.notify();
@@ -198,7 +214,7 @@ class _FakeFoodRepository extends Fake implements FoodRepository {
   }
 
   @override
-  Future<int> copyMeal({
+  Future<List<LoggedFood>> copyMeal({
     required LocalDate from,
     required LocalDate to,
     required Meal meal,
@@ -209,29 +225,30 @@ class _FakeFoodRepository extends Fake implements FoodRepository {
       for (final e in store.entries)
         if (e.date == from && e.meal == meal) e,
     ];
+    final copied = <LoggedFood>[];
     for (final e in source) {
-      store.entries.add(
-        LoggedFood(
-          id: 'copied-${++_ids}',
-          date: to,
-          meal: meal,
-          name: e.name,
-          foodId: e.foodId,
-          customFoodId: e.customFoodId,
-          amount: e.amount,
-          unit: e.unit,
-          grams: e.grams,
-          kcal: e.kcal,
-          protein: e.protein,
-          carb: e.carb,
-          fat: e.fat,
-          manualKcal: e.manualKcal,
-          loggedAt: at,
-        ),
+      final entry = LoggedFood(
+        id: 'copied-${++_ids}',
+        date: to,
+        meal: meal,
+        name: e.name,
+        foodId: e.foodId,
+        customFoodId: e.customFoodId,
+        amount: e.amount,
+        unit: e.unit,
+        grams: e.grams,
+        kcal: e.kcal,
+        protein: e.protein,
+        carb: e.carb,
+        fat: e.fat,
+        manualKcal: e.manualKcal,
+        loggedAt: at,
       );
+      store.entries.add(entry);
+      copied.add(entry);
     }
     store.notify();
-    return source.length;
+    return copied;
   }
 
   @override
@@ -369,7 +386,13 @@ void main() {
     expect(env.repo.addCalls.single.name, 'Tavuk göğsü');
     expect(env.repo.addCalls.single.grams, 200);
     expect(env.repo.addCalls.single.kcal, 330);
+    expect(find.byKey(const Key('sheet-done')), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('sheet-done')));
+    await t.pumpAndSettle();
+
     expect(find.text('Tavuk göğsü 200 g'), findsOneWidget);
+    expect(find.text('Öğleye 1 yemek eklendi.'), findsOneWidget);
   });
 
   testWidgets('tekrarla düğmesi yalnız dünde öğün varken görünür ve kopyalar', (t) async {
@@ -448,6 +471,11 @@ void main() {
     expect(env.repo.copyCalls.single.from, _yesterdayDate);
     expect(env.repo.copyCalls.single.to, _todayDate);
     expect(env.repo.copyCalls.single.meal, Meal.lunch);
+    expect(find.text('✓ Eklendi'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('sheet-done')));
+    await t.pumpAndSettle();
+
     expect(find.text('Tavuk göğsü 200 g'), findsOneWidget);
     expect(find.text('Pilav 150 g'), findsOneWidget);
   });
@@ -489,6 +517,11 @@ void main() {
 
     expect(env.repo.addCalls, hasLength(1));
     expect(env.repo.addCalls.single.grams, 210);
+    expect(find.byKey(const Key('sheet-done')), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('sheet-done')));
+    await t.pumpAndSettle();
+
     expect(find.text('Tavuk göğsü 210 g'), findsOneWidget);
   });
 
@@ -545,6 +578,11 @@ void main() {
     expect(env.repo.addCalls.single.name, 'Şekerleme');
     expect(env.repo.addCalls.single.grams, 10);
     expect(env.repo.addCalls.single.kcal, 200);
+    expect(find.byKey(const Key('sheet-done')), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('sheet-done')));
+    await t.pumpAndSettle();
+
     expect(find.text('Şekerleme 10 g'), findsOneWidget);
   });
 
@@ -706,11 +744,6 @@ void main() {
     Navigator.of(t.element(find.byKey(const Key('food-amount-value')))).pop();
     await t.pumpAndSettle();
 
-    await t.tap(find.byKey(const Key('meal-add-lunch')));
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('food-category-fish')));
-    await t.pumpAndSettle();
-
     await t.tap(find.byKey(const Key('category-add-0')));
     await t.pumpAndSettle();
 
@@ -719,6 +752,369 @@ void main() {
     expect(env.repo.addCalls.single.amount, 1);
     expect(env.repo.addCalls.single.unit, AmountUnit.serving);
     expect(env.repo.addCalls.single.grams, 150);
+
+    await t.tap(find.byKey(const Key('sheet-done')));
+    await t.pumpAndSettle();
+
     expect(find.text('Somon 1 porsiyon'), findsOneWidget);
+  });
+
+  testWidgets('quick add keeps sheet open and shows counter', (t) async {
+    await _pump(
+      t,
+      recents: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 200,
+          unit: AmountUnit.g,
+          kcal: 330,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+        RecentFood(
+          item: _oatsItem,
+          name: 'Yulaf',
+          amount: 100,
+          unit: AmountUnit.g,
+          kcal: 389,
+          lastAt: DateTime.utc(2026, 11, 27, 8, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('recent-add-0')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('sheet-done')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('recent-add-0')),
+        matching: find.byIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Kahvaltı · 1 yemek · 330 kcal'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('recent-add-1')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('sheet-done')), findsOneWidget);
+    expect(find.text('Kahvaltı · 2 yemek · 719 kcal'), findsOneWidget);
+
+    await t.pump(const Duration(milliseconds: 1200));
+    expect(find.byIcon(Icons.check), findsNothing);
+  });
+
+  testWidgets('done closes sheet and shows summary snackbar', (t) async {
+    await _pump(
+      t,
+      recents: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 200,
+          unit: AmountUnit.g,
+          kcal: 330,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+        RecentFood(
+          item: _oatsItem,
+          name: 'Yulaf',
+          amount: 100,
+          unit: AmountUnit.g,
+          kcal: 389,
+          lastAt: DateTime.utc(2026, 11, 27, 8, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('recent-add-0')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('recent-add-1')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('sheet-done')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('sheet-done')), findsNothing);
+    expect(find.text('Kahvaltıya 2 yemek eklendi.'), findsOneWidget);
+    expect(find.text('Geri al'), findsOneWidget);
+  });
+
+  testWidgets('closing by barrier still shows summary snackbar', (t) async {
+    await _pump(
+      t,
+      recents: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 200,
+          unit: AmountUnit.g,
+          kcal: 330,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('recent-add-0')));
+    await t.pumpAndSettle();
+
+    await t.tapAt(const Offset(20, 20));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('sheet-done')), findsNothing);
+    expect(find.text('Kahvaltıya 1 yemek eklendi.'), findsOneWidget);
+    expect(find.text('Geri al'), findsOneWidget);
+  });
+
+  testWidgets('undo all deletes session entries', (t) async {
+    final env = await _pump(
+      t,
+      recents: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 200,
+          unit: AmountUnit.g,
+          kcal: 330,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+        RecentFood(
+          item: _oatsItem,
+          name: 'Yulaf',
+          amount: 100,
+          unit: AmountUnit.g,
+          kcal: 389,
+          lastAt: DateTime.utc(2026, 11, 27, 8, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('recent-add-0')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('recent-add-1')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('sheet-done')));
+    await t.pumpAndSettle();
+
+    expect(env.store.entries, hasLength(2));
+
+    await t.tap(find.text('Geri al'));
+    await t.pumpAndSettle();
+
+    expect(env.repo.deleteCalls, ['added-1', 'added-2']);
+    expect(env.store.entries, isEmpty);
+  });
+
+  testWidgets('undo all ignores already deleted entries', (t) async {
+    final env = await _pump(
+      t,
+      recents: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 200,
+          unit: AmountUnit.g,
+          kcal: 330,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+        RecentFood(
+          item: _oatsItem,
+          name: 'Yulaf',
+          amount: 100,
+          unit: AmountUnit.g,
+          kcal: 389,
+          lastAt: DateTime.utc(2026, 11, 27, 8, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('recent-add-0')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('recent-add-1')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('sheet-done')));
+    await t.pumpAndSettle();
+
+    // İlk kayıt oturum dışında zaten silinmiş olsun ve delete çağrısı hata atsın.
+    env.store.entries.removeWhere((e) => e.id == 'added-1');
+    env.repo.throwOnDeleteIds.add('added-1');
+
+    await t.tap(find.text('Geri al'));
+    await t.pumpAndSettle();
+
+    expect(t.takeException(), isNull);
+    expect(env.repo.deleteCalls, ['added-2']);
+    expect(env.store.entries, isEmpty);
+  });
+
+  testWidgets('amount screen opens above sheet and returns to it', (t) async {
+    await _pump(
+      t,
+      recents: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 200,
+          unit: AmountUnit.g,
+          kcal: 330,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('recent-food-0')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('food-amount-value')), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('save-food-button')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('food-amount-value')), findsNothing);
+    expect(find.byKey(const Key('sheet-done')), findsOneWidget);
+    expect(find.text('Kahvaltı · 1 yemek · 330 kcal'), findsOneWidget);
+  });
+
+  testWidgets('manual entry returns to sheet with entry counted', (t) async {
+    await _pump(t);
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('manual-food-link')));
+    await t.pumpAndSettle();
+
+    await t.enterText(find.byKey(const Key('manual-name')), 'Menemen');
+    await t.enterText(find.byKey(const Key('manual-grams')), '250');
+    await t.enterText(find.byKey(const Key('manual-kcal')), '320');
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('manual-save-button')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('sheet-done')), findsOneWidget);
+    expect(find.text('Kahvaltı · 1 yemek · 320 kcal'), findsOneWidget);
+  });
+
+  testWidgets('repeat yesterday marks card added and keeps sheet open', (t) async {
+    final env = await _pump(
+      t,
+      entries: [
+        LoggedFood(
+          id: 'y-b1',
+          date: _yesterdayDate,
+          meal: Meal.breakfast,
+          name: 'Yulaf',
+          amount: 80,
+          unit: AmountUnit.g,
+          grams: 80,
+          kcal: 300,
+          protein: 10,
+          carb: 54,
+          fat: 5,
+          loggedAt: DateTime.utc(2026, 11, 27, 8, 0),
+        ),
+        LoggedFood(
+          id: 'y-b2',
+          date: _yesterdayDate,
+          meal: Meal.breakfast,
+          name: 'Yumurta',
+          amount: 100,
+          unit: AmountUnit.g,
+          grams: 100,
+          kcal: 155,
+          protein: 13,
+          carb: 1,
+          fat: 11,
+          loggedAt: DateTime.utc(2026, 11, 27, 8, 5),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('repeat-yesterday-meal')));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('sheet-done')), findsOneWidget);
+    expect(find.text('✓ Eklendi'), findsOneWidget);
+    expect(find.text('Kahvaltı · 2 yemek · 455 kcal'), findsOneWidget);
+    expect(t.widget<InkWell>(find.byKey(const Key('repeat-yesterday-meal'))).onTap, isNull);
+
+    await t.tap(find.byKey(const Key('repeat-yesterday-meal')));
+    await t.pumpAndSettle();
+    expect(env.repo.copyCalls, hasLength(1));
+  });
+
+  testWidgets('session on past day logs to selected date', (t) async {
+    final env = await _pump(
+      t,
+      recents: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 200,
+          unit: AmountUnit.g,
+          kcal: 330,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('date-cell-$_yesterdayDate')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('recent-add-0')));
+    await t.pumpAndSettle();
+
+    expect(env.repo.addCalls, hasLength(1));
+    expect(env.repo.addCalls.single.date, _yesterdayDate);
+
+    await t.tap(find.byKey(const Key('sheet-done')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Kahvaltıya 1 yemek eklendi.'), findsOneWidget);
+
+    await t.tap(find.text('Geri al'));
+    await t.pumpAndSettle();
+    expect(env.store.entries, isEmpty);
+  });
+
+  testWidgets('empty session shows no snackbar', (t) async {
+    await _pump(t);
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+
+    await t.tapAt(const Offset(20, 20));
+    await t.pumpAndSettle();
+
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.textContaining('eklendi'), findsNothing);
   });
 }

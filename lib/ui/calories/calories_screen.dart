@@ -16,7 +16,6 @@ import 'calendar_sheet.dart';
 import 'calorie_summary.dart';
 import 'date_strip.dart';
 import 'food_amount_screen.dart';
-import 'manual_food_screen.dart';
 import 'meal_flow.dart';
 
 /// Kalori sekmesi ana ekranı: tarih şeridi, konuşan cümle, üç sütun özet,
@@ -64,61 +63,39 @@ class _CaloriesScreenState extends ConsumerState<CaloriesScreen> {
     );
   }
 
-  Future<void> _pushManual(BuildContext context, ManualFoodArgs args) async {
-    final router = GoRouter.maybeOf(context);
-    if (router != null) {
-      await router.push<void>('/kalori/elle', extra: args);
-    } else {
-      await Navigator.of(context)
-          .push<void>(MaterialPageRoute<void>(builder: (_) => ManualFoodScreen(args: args)));
-    }
+  Future<void> _openAdd(BuildContext context, Meal meal) async {
+    final session = await showAddFoodSheet(context, meal: meal);
+    if (!context.mounted || session.added.isEmpty) return;
+    final repo = ref.read(foodRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final bottomGap = MediaQuery.paddingOf(context).bottom + 12;
+    final n = session.added.length;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${mealDative[session.meal]} $n yemek eklendi.'),
+          duration: const Duration(seconds: 5),
+          persist: false,
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(16, 0, 16, bottomGap),
+          action: SnackBarAction(
+            label: 'Geri al',
+            onPressed: () => unawaited(_undoAdded(repo, session.added)),
+          ),
+        ),
+      );
   }
 
-  Future<void> _openAdd(BuildContext context, Meal meal) async {
-    final action = await showAddFoodSheet(context, meal: meal);
-    if (action == null || !context.mounted) return;
-    switch (action) {
-      case AddFoodLogged():
-        return;
-      case AddFoodOpenAmount(
-        :final item,
-        :final amount,
-        :final unit,
-        :final meal,
-        :final date,
-        :final loggedAt,
-      ):
-        await _pushAmount(
-          context,
-          FoodAmountArgs.add(
-            item: item,
-            meal: meal,
-            date: date,
-            loggedAt: loggedAt,
-            initialAmount: amount,
-            initialUnit: unit,
-          ),
-        );
-      case AddFoodOpenManual(
-        :final meal,
-        :final date,
-        :final loggedAt,
-        :final initialName,
-        :final initialGrams,
-        :final initialKcal,
-      ):
-        await _pushManual(
-          context,
-          ManualFoodArgs(
-            meal: meal,
-            date: date,
-            loggedAt: loggedAt,
-            initialName: initialName,
-            initialGrams: initialGrams,
-            initialKcal: initialKcal,
-          ),
-        );
+  Future<void> _undoAdded(FoodRepository repo, List<LoggedFood> added) async {
+    for (final entry in added) {
+      try {
+        await repo.delete(entry.id);
+      } catch (_) {
+        // Zaten silinmiş kayıtların hatası diğer silmeleri durdurmaz.
+      }
     }
+    if (mounted) ref.invalidate(recentFoodsProvider);
   }
 
   Future<void> _openEdit(BuildContext context, LoggedFood entry) async {

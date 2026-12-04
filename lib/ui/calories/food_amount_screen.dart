@@ -55,7 +55,9 @@ sealed class FoodAmountResult {
 }
 
 final class FoodAmountSaved extends FoodAmountResult {
-  const FoodAmountSaved();
+  const FoodAmountSaved([this.entry]);
+
+  final LoggedFood? entry;
 }
 
 final class FoodAmountDeleted extends FoodAmountResult {
@@ -316,9 +318,10 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       final entry = widget.args.entry;
+      final LoggedFood? savedEntry;
       if (entry == null) {
         final item = _item!;
-        await repo.add(
+        savedEntry = await repo.add(
           date: widget.args.date,
           meal: _meal,
           loggedAt: loggedAt,
@@ -348,9 +351,10 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
             loggedAt: loggedAt,
           ),
         );
+        savedEntry = null;
       }
       ref.invalidate(recentFoodsProvider);
-      if (mounted) Navigator.of(context).pop(const FoodAmountSaved());
+      if (mounted) Navigator.of(context).pop(FoodAmountSaved(savedEntry));
     } catch (_) {
       if (mounted) {
         setState(() => _busy = false);

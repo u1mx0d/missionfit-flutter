@@ -306,15 +306,16 @@ void main() {
       );
 
       final at = DateTime.utc(2026, 11, 28, 8, 30);
-      final count = await repo.copyMeal(
+      final copied = await repo.copyMeal(
         from: '2026-11-27',
         to: '2026-11-28',
         meal: Meal.breakfast,
         at: at,
       );
 
-      expect(count, 2);
+      expect(copied, hasLength(2));
       final todayBreakfast = await queries.mealOn(uid, '2026-11-28', Meal.breakfast);
+      expect(copied, todayBreakfast);
       expect(todayBreakfast, hasLength(2));
       expect(todayBreakfast.map((e) => e.name), ['Tavuk Göğsü', 'Zeytin']);
       expect(todayBreakfast.every((e) => e.loggedAt == at && e.date == '2026-11-28'), isTrue);
@@ -326,7 +327,7 @@ void main() {
 
       expect(
         await repo.copyMeal(from: '2026-11-26', to: '2026-11-28', meal: Meal.breakfast, at: at),
-        0,
+        isEmpty,
       );
     });
   });

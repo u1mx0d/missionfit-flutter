@@ -377,7 +377,7 @@ class FoodRepository {
   });
 
   /// [from] günündeki [meal] öğününün tüm kalemlerini [to] gününe [at] zamanıyla kopyalar.
-  Future<int> copyMeal({
+  Future<List<LoggedFood>> copyMeal({
     required LocalDate from,
     required LocalDate to,
     required Meal meal,
@@ -392,35 +392,36 @@ class FoodRepository {
               )
               ..orderBy([(r) => OrderingTerm.asc(r.loggedAt), (r) => OrderingTerm.asc(r.id)]))
             .get();
-    if (rows.isEmpty) return 0;
+    if (rows.isEmpty) return const [];
 
     final nowIso = _iso(_clock());
     final atIso = _iso(at);
+    final copied = <LoggedFood>[];
     for (final r in rows) {
-      await _writeEntry(
-        FoodEntry(
-          id: _newId(),
-          userId: userId,
-          localDate: to,
-          meal: meal.name,
-          foodId: r.foodId,
-          customFoodId: r.customFoodId,
-          name: r.name,
-          amount: r.amount,
-          unit: r.unit,
-          grams: r.grams,
-          kcal: r.kcal,
-          protein: r.protein,
-          carb: r.carb,
-          fat: r.fat,
-          isManualOverride: r.isManualOverride,
-          loggedAt: atIso,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        ),
+      final row = FoodEntry(
+        id: _newId(),
+        userId: userId,
+        localDate: to,
+        meal: meal.name,
+        foodId: r.foodId,
+        customFoodId: r.customFoodId,
+        name: r.name,
+        amount: r.amount,
+        unit: r.unit,
+        grams: r.grams,
+        kcal: r.kcal,
+        protein: r.protein,
+        carb: r.carb,
+        fat: r.fat,
+        isManualOverride: r.isManualOverride,
+        loggedAt: atIso,
+        createdAt: nowIso,
+        updatedAt: nowIso,
       );
+      await _writeEntry(row);
+      copied.add(_toLogged(row));
     }
-    return rows.length;
+    return copied;
   });
 
   /// Elle girilen yemeği 100 g'a çevirerek `custom_foods`'a kaydeder.
