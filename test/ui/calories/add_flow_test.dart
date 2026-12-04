@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:missionfit/app/food_providers.dart';
 import 'package:missionfit/app/profile_controller.dart';
@@ -14,6 +15,8 @@ import 'package:missionfit/domain/food_categories.dart';
 import 'package:missionfit/domain/nutrition.dart';
 import 'package:missionfit/domain/week.dart';
 import 'package:missionfit/ui/calories/calories_screen.dart';
+import 'package:missionfit/ui/calories/manual_food_screen.dart';
+import 'package:missionfit/ui/calories/food_amount_screen.dart';
 import 'package:missionfit/ui/theme/accents.dart';
 import 'package:missionfit/ui/theme/app_theme.dart';
 import 'package:missionfit/ui/theme/mf_theme.dart';
@@ -366,6 +369,7 @@ Future<({_FakeFoodStore store, _FakeFoodRepository repo})> _pump(
   Map<String, String> categories = const {},
   Future<List<FoodItem>> Function(String query)? onSearch,
   Today today = const Today(date: _todayDate, minutes: 13 * 60 + 30),
+  bool useRouter = false,
 }) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
@@ -398,12 +402,49 @@ Future<({_FakeFoodStore store, _FakeFoodRepository repo})> _pump(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp(
-        theme: buildThemeData(
-          MfTheme.build(ThemeFamily.mono, Brightness.dark, AccentColor.kirmizi),
-        ),
-        home: const CaloriesScreen(),
-      ),
+      child: useRouter
+          ? MaterialApp.router(
+              theme: buildThemeData(
+                MfTheme.build(ThemeFamily.mono, Brightness.dark, AccentColor.kirmizi),
+              ),
+              // Uygulamadaki gibi: sekme dalı (StatefulShellRoute) + /kalori alt rotaları.
+              routerConfig: GoRouter(
+                initialLocation: '/kalori',
+                routes: [
+                  StatefulShellRoute.indexedStack(
+                    builder: (_, _, shell) => shell,
+                    branches: [
+                      StatefulShellBranch(
+                        routes: [
+                          GoRoute(
+                            path: '/kalori',
+                            builder: (_, _) => const CaloriesScreen(),
+                            routes: [
+                              GoRoute(
+                                path: 'miktar',
+                                builder: (_, s) =>
+                                    FoodAmountScreen(args: s.extra! as FoodAmountArgs),
+                              ),
+                              GoRoute(
+                                path: 'elle',
+                                builder: (_, s) =>
+                                    ManualFoodScreen(args: s.extra as ManualFoodArgs?),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            )
+          : MaterialApp(
+              theme: buildThemeData(
+                MfTheme.build(ThemeFamily.mono, Brightness.dark, AccentColor.kirmizi),
+              ),
+              home: const CaloriesScreen(),
+            ),
     ),
   );
   await tester.pumpAndSettle();
@@ -1076,6 +1117,49 @@ void main() {
     expect(find.byKey(const Key('food-amount-value')), findsNothing);
     expect(find.byKey(const Key('sheet-done')), findsOneWidget);
     expect(find.text('Kahvaltı · 1 yemek · 330 kcal'), findsOneWidget);
+  });
+
+  testWidgets('with go_router amount and manual screens return to the open sheet', (t) async {
+    await _pump(
+      t,
+      useRouter: true,
+      recents: [
+        RecentFood(
+          item: _chickenItem,
+          name: 'Tavuk göğsü',
+          amount: 200,
+          unit: AmountUnit.g,
+          kcal: 330,
+          lastAt: DateTime.utc(2026, 11, 27, 13, 0),
+        ),
+      ],
+    );
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('recent-food-0')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('food-amount-value')), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('save-food-button')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('food-amount-value')), findsNothing);
+    expect(find.text('Kahvaltı · 1 yemek · 330 kcal'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('manual-food-link')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('manual-name')), 'Menemen');
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('manual-name')), findsOneWidget);
+
+    // Elle girişten kaydetmeden geri dön: pencere açık kalmalı.
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('sheet-done')), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('sheet-done')));
+    await t.pumpAndSettle();
+    expect(find.text('Kahvaltıya 1 yemek eklendi.'), findsOneWidget);
   });
 
   testWidgets('manual entry returns to sheet with entry counted', (t) async {
