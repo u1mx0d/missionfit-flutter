@@ -18,9 +18,9 @@ import 'calories/manual_food_screen.dart';
 import 'components/dot_grid.dart';
 import 'components/mf_button.dart';
 import 'onboarding/onboarding_flow.dart';
-import 'placeholders/coming_soon_screen.dart';
 import 'profile/profile_routes.dart';
 import 'shell/app_shell.dart';
+import 'tasks/tasks_screen.dart';
 import 'today/today_screen.dart';
 import 'training/stale_workout.dart';
 import 'training/training_routes.dart';
@@ -149,16 +149,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/gorevler',
-                builder: (_, _) => const ComingSoonScreen(
-                  title: 'Görevler',
-                  icon: Icons.check_circle,
-                  message: 'Görevler ekranı yakında.',
-                ),
-              ),
-            ],
+            routes: [GoRoute(path: '/gorevler', builder: (_, _) => const TasksScreen())],
           ),
           StatefulShellBranch(
             routes: [
