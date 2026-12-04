@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +16,8 @@ import '../../domain/muscle_coverage.dart';
 import '../../domain/turkish_text.dart';
 import '../components/dot_grid.dart';
 import '../theme/mf_theme.dart';
+import 'focus_sheets.dart'
+    show ExerciseSearchController, exerciseSearchProgressBar, exerciseSectionHeader;
 import 'focus_widgets.dart' show FocusCta;
 import 'stale_workout.dart';
 import 'training_screen.dart' show regionTitle;
@@ -46,8 +51,8 @@ Future<void> startOrResume(
   router.go('/antrenman/odak');
 }
 
-/// Liste kurarak başlama: bölge çipi → hareketleri işaretle (önce yaptıkların, sonra katalog)
-/// ya da ara → "N hareketle başla". Liste kurmadan "Boş başla" da olur.
+/// Liste kurarak başlama: varsayılan son yaptıkların → bölge çipleri veya 150 ms
+/// gecikmeli arama → altta seçilenler şeridi ve "N hareketle başla".
 class StartWorkoutScreen extends ConsumerStatefulWidget {
   const StartWorkoutScreen({super.key});
 
@@ -57,8 +62,13 @@ class StartWorkoutScreen extends ConsumerStatefulWidget {
 
 class _StartWorkoutScreenState extends ConsumerState<StartWorkoutScreen> {
   BodyRegion? _region;
-  String _query = '';
-  Future<List<ExerciseOption>>? _results;
+  int _regionRequestId = 0;
+  bool _regionLoading = false;
+  bool _regionError = false;
+  List<ExerciseOption>? _regionExercises;
+
+  final _searchCtrl = TextEditingController();
+  late final ExerciseSearchController _search;
 
   /// İşaretlenen hareketler, işaretlenme sırasıyla (plan bu sırayla kurulur).
   final _selected = <ExerciseOption>[];
@@ -66,27 +76,67 @@ class _StartWorkoutScreenState extends ConsumerState<StartWorkoutScreen> {
   String _zone = defaultTimeZone;
   LocalDate _today = '';
 
-  void _reload() {
-    final q = ref.read(workoutQueriesProvider);
+  @override
+  void initState() {
+    super.initState();
+    _search = ExerciseSearchController((q) => ref.read(workoutQueriesProvider).searchExercises(q))
+      ..addListener(_onSearchUpdated);
+  }
+
+  void _onSearchUpdated() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _search.removeListener(_onSearchUpdated);
+    _search.dispose();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadRegion(BodyRegion? r) async {
+    final reqId = ++_regionRequestId;
     final userId = ref.read(signedInUserIdProvider);
-    if (_query.trim().isNotEmpty) {
-      _results = q.searchExercises(_query.trim());
-    } else if (_region != null && userId != null) {
-      _results = q.exercisesForRegion(userId, _region!);
-    } else {
-      _results = null;
+    if (r == null || userId == null) {
+      setState(() {
+        _regionLoading = false;
+        _regionError = false;
+        _regionExercises = null;
+      });
+      return;
+    }
+    setState(() {
+      _regionLoading = true;
+      _regionError = false;
+      _regionExercises = null;
+    });
+    try {
+      final list = await ref.read(workoutQueriesProvider).exercisesForRegion(userId, r);
+      if (!mounted || reqId != _regionRequestId) return;
+      setState(() {
+        _regionLoading = false;
+        _regionExercises = list;
+      });
+    } catch (_) {
+      if (!mounted || reqId != _regionRequestId) return;
+      setState(() {
+        _regionLoading = false;
+        _regionError = true;
+      });
     }
   }
 
-  void _pickRegion(BodyRegion r) => setState(() {
-    _region = _region == r ? null : r;
-    _reload();
-  });
-
-  void _search(String q) => setState(() {
-    _query = q;
-    _reload();
-  });
+  void _pickRegion(BodyRegion r) {
+    final wasSearching = _searchCtrl.text.trim().isNotEmpty;
+    if (wasSearching) {
+      _searchCtrl.clear();
+      _search.clear();
+    }
+    final next = (!wasSearching && _region == r) ? null : r;
+    setState(() => _region = next);
+    unawaited(_loadRegion(next));
+  }
 
   void _toggle(ExerciseOption e) => setState(() {
     final i = _selected.indexWhere((x) => x.id == e.id);
@@ -117,6 +167,7 @@ class _StartWorkoutScreenState extends ConsumerState<StartWorkoutScreen> {
     final t = mf(context);
     final mono = t.family == ThemeFamily.mono;
     final n = _selected.length;
+    final recentsAsync = ref.watch(recentExercisesProvider);
     // "Son: 2 gün önce" yerel tarihle hesaplanır.
     _zone = ref.watch(profileProvider.select((p) => p.value?.timezone)) ?? defaultTimeZone;
     _today = ref.watch(todayProvider.select((x) => x.date));
@@ -136,7 +187,8 @@ class _StartWorkoutScreenState extends ConsumerState<StartWorkoutScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Çipler ve arama listeyle birlikte kayar (yatayda ve büyük yazıda yer açılır).
-                  Expanded(child: _list(t, _top())),
+                  Expanded(child: _list(t, recentsAsync)),
+                  if (_selected.isNotEmpty) _selectedStrip(t),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     child: Column(
@@ -168,7 +220,7 @@ class _StartWorkoutScreenState extends ConsumerState<StartWorkoutScreen> {
     );
   }
 
-  List<Widget> _top() => [
+  List<Widget> _top(MfTheme t, bool searching) => [
     Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Wrap(
@@ -177,24 +229,98 @@ class _StartWorkoutScreenState extends ConsumerState<StartWorkoutScreen> {
           for (final r in BodyRegion.values)
             ChoiceChip(
               label: Text(regionTitle(r)),
-              selected: _region == r && _query.trim().isEmpty,
+              selected: _region == r && !searching,
               onSelected: (_) => _pickRegion(r),
             ),
         ],
       ),
     ),
     Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       child: TextField(
+        controller: _searchCtrl,
         textInputAction: TextInputAction.search,
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           labelText: 'Katalogda ara',
-          prefixIcon: Icon(Icons.search),
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: _searchCtrl.text.trim().isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Aramayı temizle',
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    _search.clear();
+                  },
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  icon: const Icon(Icons.close),
+                ),
         ),
-        onChanged: _search,
+        onChanged: _search.onQueryChanged,
       ),
     ),
+    exerciseSearchProgressBar(t, searching && _search.loading),
+    const SizedBox(height: 4),
   ];
+
+  Widget _selectedStrip(MfTheme t) {
+    final lineHeight = MediaQuery.textScalerOf(context).scale(13 * 1.4);
+    final height = math.max(48.0, lineHeight + 24);
+    return SizedBox(
+      key: const Key('selected-strip'),
+      height: height,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: _selected.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final e = _selected[i];
+          return Center(
+            child: Semantics(
+              button: true,
+              label: '${e.nameTr}, seçimden çıkar',
+              onTap: () => _toggle(e),
+              excludeSemantics: true,
+              child: InkWell(
+                key: Key('selected-${e.id}'),
+                excludeFromSemantics: true,
+                onTap: () => _toggle(e),
+                borderRadius: BorderRadius.circular(t.radius),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: t.surface,
+                        border: Border.all(color: t.border),
+                        borderRadius: BorderRadius.circular(t.radius),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${i + 1} ${e.nameTr}',
+                            style: TextStyle(
+                              color: t.text,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(Icons.close, size: 16, color: t.textMuted),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   Widget _message(MfTheme t, String text) => Center(
     child: Padding(
@@ -207,67 +333,87 @@ class _StartWorkoutScreenState extends ConsumerState<StartWorkoutScreen> {
     ),
   );
 
-  Widget _list(MfTheme t, List<Widget> top) {
-    final results = _results;
-    final searching = _query.trim().isNotEmpty;
-    return FutureBuilder<List<ExerciseOption>>(
-      future: results,
-      builder: (context, snap) {
-        // Hep aynı ListView: arama alanı yeniden kurulmaz, odağı ve metni kaybolmaz.
-        Widget only(Widget w) => ListView(children: [...top, w]);
-        if (results == null) return only(_message(t, 'Bir bölge seç ya da hareket ara.'));
-        if (snap.hasError) return only(_message(t, 'Hareketler yüklenemedi.'));
-        final list = snap.data;
-        if (list == null) {
-          return only(
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          );
-        }
-        if (list.isEmpty) {
-          return only(_message(t, searching ? 'Hareket bulunamadı.' : 'Bu bölgede hareket yok.'));
-        }
-        if (searching) {
-          return ListView(children: [...top, for (final e in list) _tile(t, e)]);
-        }
-        final done = [
-          for (final e in list)
-            if (e.lastDoneAt != null) e,
-        ];
-        final rest = [
-          for (final e in list)
-            if (e.lastDoneAt == null) e,
-        ];
-        return ListView(
-          children: [
-            ...top,
-            if (done.isNotEmpty) ...[_header(t, 'Yaptıkların'), for (final e in done) _tile(t, e)],
-            if (rest.isNotEmpty) ...[_header(t, 'Katalog'), for (final e in rest) _tile(t, e)],
-          ],
-        );
-      },
+  Widget _list(MfTheme t, AsyncValue<List<ExerciseOption>> recentsAsync) {
+    final searching = _search.activeQuery != null;
+    // Hep aynı ListView: arama alanı yeniden kurulmaz, odağı ve metni kaybolmaz.
+    return ListView(
+      children: [
+        ..._top(t, searching),
+        if (searching)
+          ..._searchItems(t)
+        else if (_region != null)
+          ..._regionItems(t)
+        else
+          ..._recentItems(t, recentsAsync),
+      ],
     );
   }
 
-  Widget _header(MfTheme t, String text) {
-    final mono = t.family == ThemeFamily.mono;
-    return Semantics(
-      header: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: Text(
-          mono ? turkishUpper(text) : text,
-          style: TextStyle(
-            color: t.textMuted,
-            fontSize: mono ? 12 : 13,
-            fontWeight: FontWeight.w600,
-            letterSpacing: mono ? 1.6 : 0.2,
-          ),
+  List<Widget> _searchItems(MfTheme t) {
+    if (_search.hasError) return [_message(t, 'Arama yapılamadı.')];
+    final list = _search.results;
+    if (list == null) return const [];
+    if (list.isEmpty) {
+      if (_search.loading) return const [];
+      return [
+        _message(
+          t,
+          '"${_search.activeQuery}" bulunamadı. Farklı bir ad dene ya da bölgeye göz at.',
         ),
-      ),
-    );
+      ];
+    }
+    return [for (final e in list) _tile(t, e)];
+  }
+
+  List<Widget> _regionItems(MfTheme t) {
+    if (_regionError) return [_message(t, 'Hareketler yüklenemedi.')];
+    final list = _regionExercises;
+    if (_regionLoading || list == null) {
+      return const [
+        Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ];
+    }
+    if (list.isEmpty) return [_message(t, 'Bu bölgede hareket yok.')];
+    final done = [
+      for (final e in list)
+        if (e.lastDoneAt != null) e,
+    ];
+    final rest = [
+      for (final e in list)
+        if (e.lastDoneAt == null) e,
+    ];
+    return [
+      if (done.isNotEmpty) ...[
+        exerciseSectionHeader(t, 'Yaptıkların'),
+        for (final e in done) _tile(t, e),
+      ],
+      if (rest.isNotEmpty) ...[
+        exerciseSectionHeader(t, 'Katalog'),
+        for (final e in rest) _tile(t, e),
+      ],
+    ];
+  }
+
+  List<Widget> _recentItems(MfTheme t, AsyncValue<List<ExerciseOption>> recentsAsync) {
+    if (recentsAsync.isLoading && !recentsAsync.hasValue) {
+      return const [
+        Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ];
+    }
+    if (recentsAsync.hasError && !recentsAsync.hasValue) {
+      return [_message(t, 'Hareketler yüklenemedi.')];
+    }
+    final recents = recentsAsync.value ?? const <ExerciseOption>[];
+    if (recents.isEmpty) {
+      return [_message(t, 'Bir bölge seç ya da hareket ara.')];
+    }
+    return [exerciseSectionHeader(t, 'Son yaptıkların'), for (final e in recents) _tile(t, e)];
   }
 
   Widget _tile(MfTheme t, ExerciseOption e) {

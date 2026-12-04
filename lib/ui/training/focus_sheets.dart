@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/workout_providers.dart';
 import '../../domain/active_workout.dart';
+import '../../domain/turkish_text.dart';
 import '../../domain/units.dart';
 import '../../domain/value_input.dart';
 import '../../domain/weight_step.dart';
 import '../components/dot_grid.dart';
 import '../components/mf_button.dart';
+import '../theme/mf_theme.dart';
 import 'focus_rail.dart';
 import 'focus_steppers.dart';
 import 'value_entry_sheet.dart';
@@ -197,6 +201,122 @@ class _SetEditorState extends State<_SetEditor> {
   }
 }
 
+/// 150 ms gecikmeli hareket araması: önceki sonuçları korur, eski isteklerin
+/// geç gelen yanıtlarını yok sayar.
+class ExerciseSearchController extends ChangeNotifier {
+  ExerciseSearchController(this._runSearch);
+
+  final Future<List<ExerciseOption>> Function(String query) _runSearch;
+
+  Timer? _debounce;
+  int _requestId = 0;
+  String? _activeQuery;
+  bool _loading = false;
+  bool _hasError = false;
+  List<ExerciseOption>? _results;
+  bool _disposed = false;
+
+  String? get activeQuery => _activeQuery;
+  bool get loading => _loading;
+  bool get hasError => _hasError;
+  List<ExerciseOption>? get results => _results;
+
+  void onQueryChanged(String raw) {
+    final q = raw.trim();
+    if (q.isEmpty) {
+      clear();
+      return;
+    }
+    if (q == _activeQuery && (_loading || _results != null)) {
+      return;
+    }
+    _debounce?.cancel();
+    final requestId = ++_requestId;
+    _activeQuery = q;
+    _loading = true;
+    _hasError = false;
+    notifyListeners();
+    _debounce = Timer(const Duration(milliseconds: 150), () {
+      if (_disposed || requestId != _requestId) return;
+      unawaited(_execute(q, requestId));
+    });
+  }
+
+  void clear() {
+    _debounce?.cancel();
+    _debounce = null;
+    _requestId++;
+    if (_activeQuery == null && !_loading && !_hasError && _results == null) {
+      return;
+    }
+    _activeQuery = null;
+    _loading = false;
+    _hasError = false;
+    _results = null;
+    notifyListeners();
+  }
+
+  Future<void> _execute(String query, int requestId) async {
+    try {
+      final list = await _runSearch(query);
+      if (_disposed || requestId != _requestId) return;
+      _results = list;
+      _loading = false;
+      _hasError = false;
+      notifyListeners();
+    } catch (_) {
+      if (_disposed || requestId != _requestId) return;
+      _loading = false;
+      _hasError = true;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _debounce?.cancel();
+    _debounce = null;
+    super.dispose();
+  }
+}
+
+/// Arama kutusu altındaki sabit 2 dp yükleme göstergesi alanı (titreme yapmaz).
+Widget exerciseSearchProgressBar(MfTheme t, bool visible) => Padding(
+  padding: const EdgeInsets.symmetric(horizontal: 16),
+  child: SizedBox(
+    height: 2,
+    child: visible
+        ? LinearProgressIndicator(
+            key: const Key('exercise-search-progress'),
+            minHeight: 2,
+            color: t.accent,
+            backgroundColor: t.surfaceMuted,
+          )
+        : null,
+  ),
+);
+
+/// Hareket listesi bölüm başlığı (Mono: büyük harf, aralıklı).
+Widget exerciseSectionHeader(MfTheme t, String text) {
+  final mono = t.family == ThemeFamily.mono;
+  return Semantics(
+    header: true,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Text(
+        mono ? turkishUpper(text) : text,
+        style: TextStyle(
+          color: t.textMuted,
+          fontSize: mono ? 12 : 13,
+          fontWeight: FontWeight.w600,
+          letterSpacing: mono ? 1.6 : 0.2,
+        ),
+      ),
+    ),
+  );
+}
+
 /// Antrenman ortasında hareket arama sayfası; seçilen hareketi döndürür.
 class ExerciseSearchPage extends ConsumerStatefulWidget {
   const ExerciseSearchPage({required this.inPlan, super.key});
@@ -209,70 +329,154 @@ class ExerciseSearchPage extends ConsumerStatefulWidget {
 }
 
 class _ExerciseSearchPageState extends ConsumerState<ExerciseSearchPage> {
-  late Future<List<ExerciseOption>> _results = _search('');
+  final _searchCtrl = TextEditingController();
+  late final ExerciseSearchController _search;
 
-  Future<List<ExerciseOption>> _search(String q) =>
-      ref.read(workoutQueriesProvider).searchExercises(q);
+  @override
+  void initState() {
+    super.initState();
+    _search = ExerciseSearchController((q) => ref.read(workoutQueriesProvider).searchExercises(q))
+      ..addListener(_onSearchUpdated);
+  }
+
+  void _onSearchUpdated() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _search.removeListener(_onSearchUpdated);
+    _search.dispose();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = mf(context);
+    final recentsAsync = ref.watch(recentExercisesProvider);
+    final searching = _search.activeQuery != null;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Hareket ekle'),
         backgroundColor: t.background,
         foregroundColor: t.text,
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: TextField(
-              autofocus: true,
-              textInputAction: TextInputAction.search,
-              decoration: const InputDecoration(
-                hintText: 'Hareket ara',
-                prefixIcon: Icon(Icons.search),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: TextField(
+                controller: _searchCtrl,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Hareket ara',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _searchCtrl.text.trim().isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Aramayı temizle',
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            _search.clear();
+                          },
+                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                          icon: const Icon(Icons.close),
+                        ),
+                ),
+                onChanged: _search.onQueryChanged,
               ),
-              onChanged: (q) {
-                final next = _search(q);
-                setState(() {
-                  _results = next;
-                });
-              },
             ),
-          ),
-          Expanded(
-            child: FutureBuilder<List<ExerciseOption>>(
-              future: _results,
-              builder: (context, snap) {
-                final list = snap.data;
-                if (list == null) return const Center(child: CircularProgressIndicator());
-                if (list.isEmpty) {
-                  return Center(
-                    child: Text('Hareket bulunamadı.', style: TextStyle(color: t.textMuted)),
-                  );
-                }
-                return ListView.builder(
-                  itemCount: list.length,
-                  itemBuilder: (_, i) {
-                    final e = list[i];
-                    final has = widget.inPlan.contains(e.id);
-                    return ListTile(
-                      minTileHeight: 56,
-                      title: Text(e.nameTr, style: TextStyle(color: t.text)),
-                      trailing: has
-                          ? Text('Listede', style: TextStyle(color: t.textMuted))
-                          : Icon(Icons.add, color: t.text),
-                      onTap: () => Navigator.of(context).pop(e),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
+            exerciseSearchProgressBar(t, searching && _search.loading),
+            const SizedBox(height: 4),
+            Expanded(child: searching ? _searchBody(t) : _recentsBody(t, recentsAsync)),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _recentsBody(MfTheme t, AsyncValue<List<ExerciseOption>> recentsAsync) {
+    if (recentsAsync.isLoading && !recentsAsync.hasValue) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (recentsAsync.hasError && !recentsAsync.hasValue) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'Hareketler yüklenemedi.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: t.textMuted, fontSize: 15),
+          ),
+        ),
+      );
+    }
+    final allRecents = recentsAsync.value ?? const <ExerciseOption>[];
+    final recents = [
+      for (final e in allRecents)
+        if (!widget.inPlan.contains(e.id)) e,
+    ];
+    if (recents.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'Eklemek için hareket ara.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: t.textMuted, fontSize: 15),
+          ),
+        ),
+      );
+    }
+    return ListView(
+      children: [exerciseSectionHeader(t, 'Son yaptıkların'), for (final e in recents) _tile(t, e)],
+    );
+  }
+
+  Widget _searchBody(MfTheme t) {
+    if (_search.hasError) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'Arama yapılamadı.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: t.textMuted, fontSize: 15),
+          ),
+        ),
+      );
+    }
+    final list = _search.results;
+    if (list == null) return const SizedBox.shrink();
+    if (list.isEmpty) {
+      if (_search.loading) return const SizedBox.shrink();
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            '"${_search.activeQuery}" bulunamadı.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: t.textMuted, fontSize: 15),
+          ),
+        ),
+      );
+    }
+    return ListView.builder(itemCount: list.length, itemBuilder: (_, i) => _tile(t, list[i]));
+  }
+
+  Widget _tile(MfTheme t, ExerciseOption e) {
+    final has = widget.inPlan.contains(e.id);
+    return ListTile(
+      minTileHeight: 56,
+      title: Text(e.nameTr, style: TextStyle(color: t.text)),
+      trailing: has
+          ? Text('Listede', style: TextStyle(color: t.textMuted, fontSize: 13))
+          : Icon(Icons.add, color: t.text),
+      onTap: () => Navigator.of(context).pop(e),
     );
   }
 }

@@ -185,12 +185,16 @@ class _FakeQueries extends Fake implements WorkoutQueries {
     this.historyLoader,
     this.exerciseSetsMap = const {},
     this.failExerciseSets = false,
+    this.recentExercisesList = const [],
+    this.searchCall,
   ]);
   final List<LoggedSet> benchLast;
   final Map<String, ExerciseHistory> histories;
   final Future<ExerciseHistory> Function(String exerciseId)? historyLoader;
   final Map<String, List<LoggedSet>> exerciseSetsMap;
   final bool failExerciseSets;
+  final List<ExerciseOption> recentExercisesList;
+  final Future<List<ExerciseOption>> Function(String query)? searchCall;
 
   @override
   Future<Map<String, ExerciseOption>> exercisesByIds(Iterable<String> ids) async => {
@@ -230,10 +234,17 @@ class _FakeQueries extends Fake implements WorkoutQueries {
   }
 
   @override
-  Future<List<ExerciseOption>> searchExercises(String query) async => [
-    for (final e in _catalog.values)
-      if (e.nameTr.toLowerCase().contains(query.trim().toLowerCase())) e,
-  ];
+  Future<List<ExerciseOption>> recentExercises(String userId, {int limit = 15}) async =>
+      recentExercisesList.take(limit).toList();
+
+  @override
+  Future<List<ExerciseOption>> searchExercises(String query) async {
+    if (searchCall != null) return searchCall!(query);
+    return [
+      for (final e in _catalog.values)
+        if (e.nameTr.toLowerCase().contains(query.trim().toLowerCase())) e,
+    ];
+  }
 }
 
 class _FakeAwake implements ScreenAwake {
@@ -276,6 +287,8 @@ Future<_Ctx> _pump(
   Future<ExerciseHistory> Function(String exerciseId)? historyLoader,
   Map<String, List<LoggedSet>> exerciseSets = const {},
   bool failExerciseSets = false,
+  List<ExerciseOption> recentExercises = const [],
+  Future<List<ExerciseOption>> Function(String query)? searchCall,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -330,6 +343,8 @@ Future<_Ctx> _pump(
           historyLoader,
           exerciseSets,
           failExerciseSets,
+          recentExercises,
+          searchCall,
         ),
       ),
       screenAwakeProvider.overrideWithValue(awake),
@@ -688,6 +703,7 @@ void main() {
       await t.tap(find.byKey(const Key('rail-add')));
       await t.pumpAndSettle();
       await t.enterText(find.byType(TextField), 'fly');
+      await t.pump(const Duration(milliseconds: 150));
       await t.pumpAndSettle();
       await t.tap(find.text('Fly'));
       await t.pumpAndSettle();
@@ -697,6 +713,51 @@ void main() {
       double x(String k) => t.getTopLeft(find.byKey(Key(k))).dx;
       expect(x('rail-plank'), lessThan(x('rail-fly')));
       expect(x('rail-fly'), lessThan(x('rail-add')));
+    });
+
+    testWidgets('in-workout add page lists recent exercises not in plan', (t) async {
+      final flyLoad = Completer<List<ExerciseOption>>();
+      final ctx = await _pump(
+        t,
+        family: ThemeFamily.canli,
+        recentExercises: [_catalog['bench']!, _catalog['fly']!, _catalog['db_curl']!],
+        searchCall: (q) => switch (q) {
+          'd' => Future.value([_catalog['dips']!, _catalog['db_curl']!]),
+          'da' => flyLoad.future,
+          _ => Future.value(const []),
+        },
+      );
+      await t.tap(find.byKey(const Key('rail-add')));
+      await t.pumpAndSettle();
+
+      expect(find.text('Son yaptıkların'), findsOneWidget);
+      expect(find.text('Fly'), findsOneWidget);
+      expect(find.text('Dambıl Curl'), findsOneWidget);
+      // Plandaki Bench Press varsayılan listede gösterilmez.
+      expect(find.text('Bench Press'), findsNothing);
+
+      // Arama sırasında önceki sonuçlar yüklenirken korunur.
+      await t.enterText(find.byType(TextField), 'd');
+      await t.pump(const Duration(milliseconds: 150));
+      await t.pumpAndSettle();
+      expect(find.text('Dips'), findsOneWidget);
+      expect(find.text('Dambıl Curl'), findsOneWidget);
+
+      await t.enterText(find.byType(TextField), 'da');
+      await t.pump(const Duration(milliseconds: 150));
+      expect(find.byKey(const Key('exercise-search-progress')), findsOneWidget);
+      expect(find.text('Dips'), findsOneWidget);
+      expect(find.text('Dambıl Curl'), findsOneWidget);
+
+      flyLoad.complete([_catalog['db_curl']!]);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('exercise-search-progress')), findsNothing);
+      expect(find.text('Dambıl Curl'), findsOneWidget);
+      expect(find.text('Dips'), findsNothing);
+
+      await t.tap(find.text('Dambıl Curl'));
+      await t.pumpAndSettle();
+      expect(ctx.repo.active!.plan.last.exerciseId, 'db_curl');
     });
   });
 

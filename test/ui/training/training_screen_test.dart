@@ -225,6 +225,9 @@ class _FakeQueries extends Fake implements WorkoutQueries {
   }
 
   @override
+  Future<List<ExerciseOption>> recentExercises(String userId, {int limit = 15}) async => const [];
+
+  @override
   Future<List<ExerciseOption>> searchExercises(String query) async {
     searches.add(query);
     return [
@@ -941,6 +944,7 @@ void main() {
     testWidgets('arama çalışır', (t) async {
       await _pump(t, initial: '/antrenman/basla');
       await t.enterText(find.byType(TextField), 'fly');
+      await t.pump(const Duration(milliseconds: 150));
       await t.pumpAndSettle();
       expect(find.text('Fly'), findsOneWidget);
       // Sonuç gelince arama alanı yeniden kurulmaz: metin ve odak yerinde.
@@ -949,8 +953,12 @@ void main() {
       expect(field.focusNode.hasFocus, isTrue);
       expect(find.text('Bench Press'), findsNothing);
       await t.enterText(find.byType(TextField), 'zzz');
+      await t.pump(const Duration(milliseconds: 150));
       await t.pumpAndSettle();
-      expect(find.text('Hareket bulunamadı.'), findsOneWidget);
+      expect(
+        find.text('"zzz" bulunamadı. Farklı bir ad dene ya da bölgeye göz at.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('Boş başla planı boş başlatır', (t) async {
