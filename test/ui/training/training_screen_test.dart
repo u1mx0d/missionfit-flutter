@@ -21,6 +21,7 @@ import 'package:missionfit/ui/theme/mf_theme.dart';
 import 'package:missionfit/ui/training/start_workout_screen.dart';
 import 'package:missionfit/ui/training/training_routes.dart';
 import 'package:missionfit/ui/training/training_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 
 const _muscleNames = {
@@ -279,16 +280,19 @@ Future<_Ctx> _pump(
   ActiveWorkout? active,
   List<RecentWorkout>? recents,
   Future<List<RecentWorkout>>? recentsFuture,
+  Map<String, Object> prefs = const {},
   String initial = '/antrenman',
   double textScale = 1,
   Brightness brightness = Brightness.dark,
-  Size size = const Size(400, 900),
+  Size size = const Size(400, 1300),
   Stream<WeeklyBodyMap>? weekStream,
   void Function(_FakeQueries q)? setupQueries,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  SharedPreferences.setMockInitialValues(prefs);
+  final sp = await SharedPreferences.getInstance();
   final repo = _FakeRepo(active);
   final queries = _FakeQueries();
   setupQueries?.call(queries);
@@ -307,6 +311,7 @@ Future<_Ctx> _pump(
   addTearDown(router.dispose);
   final c = ProviderContainer(
     overrides: [
+      sharedPreferencesProvider.overrideWithValue(sp),
       signedInUserIdProvider.overrideWithValue('u1'),
       profileProvider.overrideWith(
         (ref) => Stream.value(Profile(userId: 'u1', createdAt: 'x', updatedAt: 'x')),
@@ -554,7 +559,9 @@ void main() {
         },
       );
       expect(find.descendant(of: _row('chest'), matching: find.text('0')), findsOneWidget);
-      await _scrollTo(t, find.text('Hazır programlar internete bağlanınca gelir.'));
+      await t.tap(find.byKey(const Key('open-templates')));
+      await t.pumpAndSettle();
+      expect(find.text('Hazır programlar internete bağlanınca gelir.'), findsOneWidget);
 
       // Senkron katalog satırlarını yazar; akışlar yeniden yayar.
       groups.add(_groups);
@@ -562,7 +569,8 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Hazır programlar internete bağlanınca gelir.'), findsNothing);
       expect(find.text('Program 1', skipOffstage: false), findsOneWidget);
-      await t.scrollUntilVisible(_row('chest'), -200, scrollable: find.byType(Scrollable).first);
+      await t.tapAt(const Offset(10, 10));
+      await t.pumpAndSettle();
       expect(find.descendant(of: _row('chest'), matching: find.text('6')), findsOneWidget);
     });
 
@@ -574,7 +582,9 @@ void main() {
             q.templatesStream = () =>
                 fail ? Stream.error(StateError('disk')) : Stream.value(_templates),
       );
-      await _scrollTo(t, find.text('Hazır programlar yüklenemedi.'));
+      await t.tap(find.byKey(const Key('open-templates')));
+      await t.pumpAndSettle();
+      expect(find.text('Hazır programlar yüklenemedi.'), findsOneWidget);
       expect(find.text('Hazır programlar internete bağlanınca gelir.'), findsNothing);
       fail = false;
       await t.tap(find.text('Tekrar dene'));
@@ -585,6 +595,80 @@ void main() {
   });
 
   group('Sekme: başlama', () {
+    testWidgets('start block visible without scrolling on phone size', (t) async {
+      await _pump(t, size: const Size(412, 915));
+      final block = find.byKey(const Key('start-block'));
+      expect(block, findsOneWidget);
+      expect(t.getBottomLeft(block).dy, lessThanOrEqualTo(915 - 100));
+      expect(find.text('Antrenmana başla'), findsOneWidget);
+      expect(find.byKey(const Key('repeat-last')), findsOneWidget);
+      expect(find.byKey(const Key('open-templates')), findsOneWidget);
+    });
+
+    testWidgets('repeat last starts workout in one tap', (t) async {
+      final c = await _pump(t);
+      final repeatRow = find.byKey(const Key('repeat-last'));
+      expect(repeatRow, findsOneWidget);
+      expect(
+        find.descendant(of: repeatRow, matching: find.text('Göğüs günü · 2 hareket · 2 gün önce')),
+        findsOneWidget,
+      );
+      await t.tap(find.descendant(of: repeatRow, matching: find.text('Tekrarla')));
+      await t.pumpAndSettle();
+      expect(c.repo.starts, hasLength(1));
+      final s = c.repo.starts.single;
+      expect(s.plan.map((p) => p.exerciseId), ['bench', 'dips']);
+      expect(s.plan.first.targetSets, 4);
+      expect(s.plan.last.targetSets, 3);
+      expect(s.name, 'Göğüs günü');
+      expect(c.location, '/antrenman/odak');
+    });
+
+    testWidgets('no recent workout row without history', (t) async {
+      await _pump(t, recents: const []);
+      expect(find.byKey(const Key('start-block')), findsOneWidget);
+      expect(find.byKey(const Key('repeat-last')), findsNothing);
+      expect(find.byKey(const Key('open-templates')), findsOneWidget);
+    });
+
+    testWidgets('templates row opens template sheet', (t) async {
+      await _pump(t);
+      final row = find.byKey(const Key('open-templates'));
+      expect(find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)), findsOneWidget);
+      await t.tap(row);
+      await t.pumpAndSettle();
+      expect(find.text('Program 1'), findsOneWidget);
+    });
+
+    testWidgets('resume card replaces start block', (t) async {
+      await _pump(
+        t,
+        active: ActiveWorkout(
+          sessionId: 's1',
+          startedAt: DateTime.utc(2026, 11, 20, 9),
+          plan: _templatePlan,
+          sets: const [],
+          currentExerciseId: 'squat',
+        ),
+      );
+      expect(find.byKey(const Key('resume-card')), findsOneWidget);
+      expect(find.byKey(const Key('start-block')), findsNothing);
+      expect(find.byKey(const Key('repeat-last')), findsNothing);
+      expect(find.byKey(const Key('open-templates')), findsNothing);
+    });
+
+    testWidgets('body map hint hides after muscle tap', (t) async {
+      await _pump(t);
+      expect(find.text('Çevirmek için sürükle · kasa dokun'), findsOneWidget);
+      t.widget<BodyMap>(find.byType(BodyMap)).onRegionTap!('quads');
+      await t.pumpAndSettle();
+      expect(find.text('Çevirmek için sürükle · kasa dokun'), findsNothing);
+      expect((await SharedPreferences.getInstance()).getBool('bodyMapHintSeen'), isTrue);
+
+      await _pump(t, prefs: const {'bodyMapHintSeen': true});
+      expect(find.text('Çevirmek için sürükle · kasa dokun'), findsNothing);
+    });
+
     testWidgets('Antrenmana başla → liste kurma', (t) async {
       final c = await _pump(t);
       await t.tap(find.text('Antrenmana başla'));
@@ -599,7 +683,7 @@ void main() {
       expect(find.text('Göğüs günü'), findsOneWidget);
       expect(find.text('Bacak günü'), findsOneWidget);
       expect(find.text('2 gün önce · 2 hareket · 7 set'), findsOneWidget);
-      expect(find.text('Tekrarla'), findsNWidgets(3));
+      expect(find.text('Tekrarla'), findsNWidgets(4));
       await t.tap(find.bySemanticsLabel('Göğüs günü antrenmanını tekrarla'));
       await t.pumpAndSettle();
       expect(c.repo.starts, hasLength(1));
@@ -619,8 +703,14 @@ void main() {
 
     testWidgets('Hazır programlar: seviyeye göre gruplu, pencereden Başlat ile başlar', (t) async {
       final c = await _pump(t);
-      await _scrollTo(t, find.text('Hazır programlar'));
-      await _scrollTo(t, find.text('Program 10'));
+      await t.tap(find.byKey(const Key('open-templates')));
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(
+        find.text('Program 10'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await t.pumpAndSettle();
       expect(find.text('Başlangıç', skipOffstage: false), findsOneWidget);
       expect(find.text('Orta', skipOffstage: false), findsOneWidget);
       expect(find.text('İleri', skipOffstage: false), findsNothing);
@@ -650,7 +740,14 @@ void main() {
 
     testWidgets('Hazır programlar: pencere aşağı kaydırılıp kapatılınca başlamaz', (t) async {
       final c = await _pump(t);
-      await _scrollTo(t, find.text('Program 10'));
+      await t.tap(find.byKey(const Key('open-templates')));
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(
+        find.text('Program 10'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await t.pumpAndSettle();
       await t.tap(find.text('Program 10'));
       await t.pumpAndSettle();
       expect(find.text('Açıklama 10'), findsOneWidget);
@@ -689,7 +786,8 @@ void main() {
           ),
         ]),
       );
-      await _scrollTo(t, find.text('custom'));
+      await t.tap(find.byKey(const Key('open-templates')));
+      await t.pumpAndSettle();
       expect(find.text('Full Body', skipOffstage: false), findsOneWidget);
       expect(find.text('Full Body (Başlangıç)', skipOffstage: false), findsNothing);
       expect(find.text('Kuvvet', skipOffstage: false), findsOneWidget);
@@ -704,7 +802,8 @@ void main() {
         t,
         setupQueries: (q) => q.templateExercisesCall = (_) => Future.error(StateError('db')),
       );
-      await _scrollTo(t, find.text('Program 1'));
+      await t.tap(find.byKey(const Key('open-templates')));
+      await t.pumpAndSettle();
       await t.tap(find.text('Program 1'));
       await t.pumpAndSettle();
       expect(find.text('Hareketler yüklenemedi.'), findsOneWidget);
@@ -752,7 +851,17 @@ void main() {
     testWidgets('büyük yazıda taşma yok', (t) async {
       await _pump(t, textScale: 2, family: ThemeFamily.mono);
       expect(t.takeException(), isNull);
-      await _scrollTo(t, find.text('Program 10'));
+      await _scrollTo(t, find.text('Göğüs günü'));
+      expect(t.takeException(), isNull);
+      await t.scrollUntilVisible(
+        find.byKey(const Key('open-templates')),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.ensureVisible(find.byKey(const Key('open-templates')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('open-templates')));
+      await t.pumpAndSettle();
       expect(t.takeException(), isNull);
     });
 

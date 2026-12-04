@@ -17,6 +17,7 @@ import 'package:missionfit/ui/theme/mf_theme.dart';
 import 'package:missionfit/ui/training/stale_workout.dart';
 import 'package:missionfit/ui/training/training_routes.dart';
 import 'package:missionfit/ui/training/training_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final _now = DateTime.utc(2026, 11, 20, 12);
 
@@ -159,8 +160,11 @@ Future<_App> _open(WidgetTester tester, _Disk disk, {String initial = '/antrenma
     ],
   );
   addTearDown(router.dispose);
+  SharedPreferences.setMockInitialValues(const {});
+  final sp = await SharedPreferences.getInstance();
   final c = ProviderContainer(
     overrides: [
+      sharedPreferencesProvider.overrideWithValue(sp),
       signedInUserIdProvider.overrideWithValue('u1'),
       profileProvider.overrideWith(
         (ref) => Stream.value(Profile(userId: 'u1', createdAt: 'x', updatedAt: 'x')),

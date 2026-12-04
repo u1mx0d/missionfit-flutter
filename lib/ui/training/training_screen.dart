@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,8 +33,9 @@ String regionTitle(BodyRegion r) {
   return turkishUpper(s.substring(0, 1)) + s.substring(1);
 }
 
-/// Antrenman sekmesi: üstte haftanın maketi ve bölge listesi, "Antrenmana başla",
-/// süren antrenman için "Devam et", son 3 antrenman ("Tekrarla") ve hazır programlar.
+/// Antrenman sekmesi: üstte süren antrenman kartı veya başlat bloğu (başla, son
+/// antrenmanı tekrarla, hazır programlar), ardından haftanın maketi ve bölge listesi,
+/// sayfa altında son 3 antrenman.
 class TrainingScreen extends ConsumerStatefulWidget {
   const TrainingScreen({super.key});
 
@@ -41,6 +44,8 @@ class TrainingScreen extends ConsumerStatefulWidget {
 }
 
 class _TrainingScreenState extends ConsumerState<TrainingScreen> {
+  static const _bodyMapHintSeenKey = 'bodyMapHintSeen';
+
   /// Açık (ve maket üzerinde seçili) bölge: liste satırı ya da maket dokunuşuyla.
   BodyRegion? _open;
 
@@ -48,6 +53,20 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
   /// null iken bölgenin bütün kasları seçilidir.
   String? _muscle;
   bool _busy = false;
+  late bool _hintSeen;
+
+  @override
+  void initState() {
+    super.initState();
+    _hintSeen = ref.read(sharedPreferencesProvider).getBool(_bodyMapHintSeenKey) ?? false;
+  }
+
+  // BodyMap henüz döndürme geri çağırması sunmadığından ipucu kas/bölge dokunuşunda gizlenir.
+  void _markHintSeen() {
+    if (_hintSeen) return;
+    setState(() => _hintSeen = true);
+    unawaited(ref.read(sharedPreferencesProvider).setBool(_bodyMapHintSeenKey, true));
+  }
 
   Future<void> _start(
     Future<List<PlannedExercise>> Function() plan, {
@@ -60,6 +79,17 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
       await startOrResume(context, ref, plan, templateId: templateId, name: name);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openTemplates() async {
+    final tpl = await showTemplatesSheet(context);
+    if (tpl != null && mounted) {
+      await _start(
+        () => ref.read(workoutQueriesProvider).templatePlan(tpl.id),
+        templateId: tpl.id,
+        name: tpl.nameTr,
+      );
     }
   }
 
@@ -76,6 +106,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
 
   /// Bölge satırı: açar ve bölgenin bütün kaslarını seçer; açık satıra dokunuş kapatır.
   void _toggle(BodyRegion r) {
+    _markHintSeen();
     if (_open == r) return _clearSelection();
     setState(() {
       _open = r;
@@ -85,6 +116,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
 
   /// Maketteki kas: bölgesini açar ve yalnız o kası seçer; seçili kasa dokunuş kapatır.
   void _onMuscleTap(String slug, List<MuscleGroupOption> groups) {
+    _markHintSeen();
     if (_muscle == slug) return _clearSelection();
     final g = groups.where((x) => x.slug == slug).firstOrNull;
     if (g == null) return;
@@ -95,7 +127,10 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
   }
 
   /// Açık bölgedeki kas satırı: o kası seçer; seçili kasa dokunuş bölgenin tamamına döner.
-  void _onDetailMuscleTap(String slug) => setState(() => _muscle = _muscle == slug ? null : slug);
+  void _onDetailMuscleTap(String slug) {
+    _markHintSeen();
+    setState(() => _muscle = _muscle == slug ? null : slug);
+  }
 
   /// Maket üzerinde seçili kaslar ve ekran okuyucudaki adı.
   (Set<String>, String?) _selection(List<MuscleGroupOption> groups) {
@@ -119,6 +154,7 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
   Widget build(BuildContext context) {
     final t = mf(context);
     final active = ref.watch(activeWorkoutControllerProvider).value;
+    final recents = ref.watch(recentWorkoutsProvider);
     final weekAsync = ref.watch(weeklyBodyMapProvider);
     final groupsAsync = ref.watch(muscleGroupsProvider);
     // Veri gelene kadar düzen aynı kalır, sayıların yerinde "–" durur (boş hafta gösterilmez).
@@ -127,11 +163,13 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
     final week = weekAsync.value ?? WeeklyBodyMap.empty;
     final groups = groupsAsync.value ?? const <MuscleGroupOption>[];
     final today = ref.watch(todayProvider.select((x) => x.date));
+    final zone = ref.watch(profileProvider.select((p) => p.value?.timezone)) ?? defaultTimeZone;
     final weekStartsOn =
         ref.watch(profileProvider.select((p) => p.value?.weekStartsOn)) ?? WeekStartsOn.monday;
     final window = weekWindowForDate(today, weekStartsOn);
     // Hafta yüklenmeden liste satırları açılmaz; seçim de maket üzerinde gösterilmez.
     final (selected, selectedName) = ready ? _selection(groups) : (const <String>{}, null);
+    final lastRecent = recents.value?.firstOrNull;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -142,10 +180,22 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               children: [
-                if (active != null) ...[
-                  _ResumeCard(workout: active, onResume: () => _resume(active)),
-                  const SizedBox(height: 20),
-                ],
+                if (active != null)
+                  _ResumeCard(workout: active, onResume: () => _resume(active))
+                else
+                  _StartBlock(
+                    lastWorkout: lastRecent,
+                    when: lastRecent == null ? null : _recentDayLabel(lastRecent, zone, today),
+                    onStart: () => context.push('/antrenman/basla'),
+                    onRepeat: lastRecent == null
+                        ? null
+                        : () => _start(
+                            () => ref.read(planForExercisesProvider)(lastRecent.exerciseIds),
+                            name: lastRecent.name,
+                          ),
+                    onOpenTemplates: _openTemplates,
+                  ),
+                const SizedBox(height: 20),
                 _WeekHeader(
                   week: ready ? week : null,
                   range: formatDayRange(window.start, window.end),
@@ -175,12 +225,14 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
                 ),
                 const SizedBox(height: 8),
                 const BodyMapLegend(),
-                const SizedBox(height: 4),
-                Text(
-                  'Çevirmek için sürükle · kasa dokun',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: t.textMuted, fontSize: 12),
-                ),
+                if (!_hintSeen) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Çevirmek için sürükle · kasa dokun',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: t.textMuted, fontSize: 12),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 _RegionList(
                   week: ready ? week : null,
@@ -191,24 +243,13 @@ class _TrainingScreenState extends ConsumerState<TrainingScreen> {
                   onToggle: _toggle,
                   onMuscleTap: _onDetailMuscleTap,
                 ),
-                const SizedBox(height: 16),
-                FocusCta(
-                  label: 'Antrenmana başla',
-                  onPressed: () => context.push('/antrenman/basla'),
-                ),
                 const SizedBox(height: 28),
                 _Recents(
                   today: today,
+                  zone: zone,
+                  recents: recents,
                   onRepeat: (r) =>
                       _start(() => ref.read(planForExercisesProvider)(r.exerciseIds), name: r.name),
-                ),
-                const SizedBox(height: 28),
-                _Templates(
-                  onStart: (tpl) => _start(
-                    () => ref.read(workoutQueriesProvider).templatePlan(tpl.id),
-                    templateId: tpl.id,
-                    name: tpl.nameTr,
-                  ),
                 ),
               ],
             ),
@@ -248,6 +289,106 @@ class _SectionTitle extends StatelessWidget {
               mono ? '· ${turkishUpper(trailing!)}' : '· $trailing',
               style: style.copyWith(fontWeight: FontWeight.w400),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Süren antrenman yokken en üstteki başlat bloğu: yeni antrenman, son antrenmanı
+/// tek dokunuşla tekrarlama (varsa) ve hazır programlar penceresini açma satırı.
+class _StartBlock extends StatelessWidget {
+  const _StartBlock({
+    required this.lastWorkout,
+    required this.when,
+    required this.onStart,
+    required this.onRepeat,
+    required this.onOpenTemplates,
+  });
+
+  final RecentWorkout? lastWorkout;
+  final String? when;
+  final VoidCallback onStart;
+  final VoidCallback? onRepeat;
+  final VoidCallback onOpenTemplates;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mf(context);
+    final last = lastWorkout;
+    return MfCard(
+      key: const Key('start-block'),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FocusCta(label: 'Antrenmana başla', onPressed: onStart),
+          if (last != null && when != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              key: const Key('repeat-last'),
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: t.border)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.replay_rounded, size: 18, color: t.textMuted),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${last.name} · ${last.exerciseIds.length} hareket · $when',
+                      style: TextStyle(color: t.text, fontSize: 14, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Semantics(
+                    button: true,
+                    enabled: last.exerciseIds.isNotEmpty,
+                    label: 'Son antrenmanı tekrarla: ${last.name}',
+                    excludeSemantics: true,
+                    child: OutlinedButton(
+                      onPressed: last.exerciseIds.isEmpty ? null : onRepeat,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        foregroundColor: t.text,
+                        side: BorderSide(color: t.border),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: const Text('Tekrarla'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else
+            const SizedBox(height: 6),
+          Semantics(
+            button: true,
+            label: 'Hazır programlar, listeyi aç',
+            excludeSemantics: true,
+            child: InkWell(
+              key: const Key('open-templates'),
+              onTap: onOpenTemplates,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    Icon(Icons.view_list_rounded, size: 18, color: t.textMuted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Hazır programlar',
+                        style: TextStyle(color: t.text, fontSize: 15, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, color: t.textMuted),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -601,16 +742,25 @@ class _RegionDetail extends StatelessWidget {
   }
 }
 
+String _recentDayLabel(RecentWorkout workout, String zone, LocalDate today) =>
+    daysAgoLabel(localDateInZone(workout.startedAt, zone), today);
+
 class _Recents extends ConsumerWidget {
-  const _Recents({required this.today, required this.onRepeat});
+  const _Recents({
+    required this.today,
+    required this.zone,
+    required this.recents,
+    required this.onRepeat,
+  });
+
   final LocalDate today;
+  final String zone;
+  final AsyncValue<List<RecentWorkout>> recents;
   final ValueChanged<RecentWorkout> onRepeat;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = mf(context);
-    final recents = ref.watch(recentWorkoutsProvider);
-    final zone = ref.watch(profileProvider.select((p) => p.value?.timezone)) ?? defaultTimeZone;
     final list = recents.value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -636,7 +786,7 @@ class _Recents extends ConsumerWidget {
           for (final r in list)
             _RecentRow(
               workout: r,
-              when: _capitalize(daysAgoLabel(localDateInZone(r.startedAt, zone), today)),
+              when: _capitalize(_recentDayLabel(r, zone, today)),
               onRepeat: () => onRepeat(r),
             ),
       ],
@@ -695,119 +845,6 @@ class _RecentRow extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _Templates extends ConsumerWidget {
-  const _Templates({required this.onStart});
-  final ValueChanged<TemplateOption> onStart;
-
-  static const _levelOrder = ['beginner', 'intermediate', 'advanced'];
-  static const _levels = {'beginner': 'Başlangıç', 'intermediate': 'Orta', 'advanced': 'İleri'};
-
-  List<({String label, List<TemplateOption> items})> _groupTemplates(List<TemplateOption> list) {
-    final byLevel = <String, List<TemplateOption>>{};
-    for (final tpl in list) {
-      (byLevel[tpl.level] ??= []).add(tpl);
-    }
-    final groups = <({String label, List<TemplateOption> items})>[];
-    for (final key in _levelOrder) {
-      final items = byLevel.remove(key);
-      if (items != null) groups.add((label: _levels[key]!, items: items));
-    }
-    for (final e in byLevel.entries) {
-      groups.add((label: e.key, items: e.value));
-    }
-    return groups;
-  }
-
-  Widget _templateRow(BuildContext context, MfTheme t, TemplateOption tpl, String levelLabel) {
-    final title = displayTemplateName(tpl.nameTr, levelLabel);
-    return Semantics(
-      button: true,
-      label: '$title, $levelLabel, ${tpl.exerciseCount} hareket. Ayrıntılar',
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: () async {
-          if (await showTemplateSheet(context, tpl, levelLabel) && context.mounted) {
-            onStart(tpl);
-          }
-        },
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: t.border)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(color: t.text, fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '${tpl.exerciseCount} hareket',
-                style: TextStyle(color: t.textMuted, fontSize: 13),
-              ),
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, color: t.textMuted),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = mf(context);
-    final mono = _isMono(t);
-    final templates = ref.watch(workoutTemplatesProvider);
-    final list = templates.value;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _SectionTitle('Hazır programlar'),
-        const SizedBox(height: 8),
-        if (list == null && templates.isLoading)
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (list == null && templates.hasError)
-          _RetryLine(
-            text: 'Hazır programlar yüklenemedi.',
-            onRetry: () => ref.invalidate(workoutTemplatesProvider),
-          )
-        else if (list == null || list.isEmpty)
-          Text(
-            'Hazır programlar internete bağlanınca gelir.',
-            style: TextStyle(color: t.textMuted, fontSize: 14),
-          )
-        else
-          for (final group in _groupTemplates(list)) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 12, bottom: 4),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  mono ? turkishUpper(group.label) : group.label,
-                  style: TextStyle(
-                    color: t.textMuted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ),
-            ),
-            for (final tpl in group.items) _templateRow(context, t, tpl, group.label),
-          ],
-      ],
     );
   }
 }
