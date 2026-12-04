@@ -136,3 +136,8 @@ Modüller aynı kalıyor:
 - Telefon raporu düzeltildi: pencereler yüzen alt barın altında kalıyordu → kök navigatör (ekleme, takvim, avatar, program pencereleri).
 - **Kalan: telefonda birlikte deneme (Kalori Görev 8 + Antrenman Görev 6).** APK derli: `adb install -r build/app/outputs/flutter-apk/app-debug.apk`.
 - Sonra: Aşama 4 (Görevler) beyin fırtınası.
+
+## 2026-12-04 (akşam): Aşama 4 Görevler tasarım taslağı
+- Kalori + Antrenman düzeltmeleri telefonda denendi, hepsi çalışıyor (kullanıcı).
+- Taslak: `docs/superpowers/specs/2026-12-04-asama-4-gorevler-design.md` (**onay bekliyor**). ui-ux-pro-max denetimi uygulandı. Öneri: Yaklaşım B (elle işaretlenen günlük liste + uygulamanın ölçtüğü 4 otomatik görev).
+- **Buradan devam:** taslaktaki "Senin kararın" 4 soru (amaç, sayaçlı görev, silinen görevin geçmişi, seri kuralı). Yanıtlardan sonra taslak güncellenir → onay → plan.
