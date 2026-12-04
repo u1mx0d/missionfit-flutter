@@ -142,3 +142,10 @@ Modüller aynı kalıyor:
 - Taslak: `docs/superpowers/specs/2026-12-04-asama-4-gorevler-design.md` (**onay bekliyor**). ui-ux-pro-max denetimi uygulandı. Öneri: Yaklaşım B (elle işaretlenen günlük liste + uygulamanın ölçtüğü 4 otomatik görev).
 - Kullanıcı 4 soruyu yanıtladı (amaç: harekete geçirme + bilinç; sayaç yok; Durdur+Sil; seri esnek). Taslak 2 yazıldı. Görsel taslaklar (5 ekran): https://claude.ai/artifact/B14f9VCWWPrZnpepzCUhQ3
 - **Buradan devam:** görsel taslak + taslak 2 onayı, seri yuvarlama kararı → plan (writing-plans).
+
+## 2026-12-04 (gece): Aşama 4 Görevler kodu bitti
+- Spec `docs/superpowers/specs/2026-12-04-asama-4-gorevler-design.md` (onaylı), plan `docs/superpowers/plans/2026-12-04-asama-4-gorevler.md`, görsel taslak https://claude.ai/artifact/B14f9VCWWPrZnpepzCUhQ3
+- 7 kod görevi tamam (1157 test): esnek seri (5+ görevde %80, 2-4'te 1 eksik), 7 gün şeridi, sıradaki kartı, otomatik görevler (antrenman / öğünler / protein), bildirim 10 dk önce + "Yaptım" (uygulama kapalıyken de), neden (`note`), Bugün tamam anı, haftalık bakış, ekle/düzenle penceresi (Durdur/Sil + Geri al), Bugün sekmesinde "Görevler x/y".
+- "Haftalık tartıl" otomatik değil: kilo geçmişi tablosu yok.
+- **Kalan: Görev 8, telefonda deneme.** APK derli → `adb install -r build/app/outputs/flutter-apk/app-debug.apk`. Commit'ler push'lanmadı (`! git push`).
+- Ertelenen küçükler: geri alınan görevin createdAt'i sıfırlanıyor; çok büyük sistem yazısında alt bar hapı taşabilir.
