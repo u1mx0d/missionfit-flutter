@@ -311,6 +311,14 @@ class _FocusScreenState extends ConsumerState<FocusScreen> with WidgetsBindingOb
       progress: {
         for (final p in w.plan) p.exerciseId: '${w.doneSets(p.exerciseId)}/${p.targetSets}',
       },
+      removable: {
+        for (final p in w.plan)
+          if (w.doneSets(p.exerciseId) == 0) p.exerciseId,
+      },
+      onMove: (exerciseId, newIndex) =>
+          mounted ? _guard(() => _ctl.moveExercise(exerciseId, newIndex)) : Future.value(),
+      onRemove: (exerciseId) =>
+          mounted ? _guard(() => _ctl.removeExercise(exerciseId)) : Future.value(),
     );
     if (id != null && mounted) await _guard(() => _ctl.select(id));
   }

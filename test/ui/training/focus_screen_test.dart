@@ -1203,4 +1203,92 @@ void main() {
       expect(ctx.haptics, ['HapticFeedbackType.lightImpact']);
     });
   });
+
+  group('Hareket listesi', () {
+    Future<void> openList(WidgetTester t) async {
+      await t.tap(find.byTooltip('Tüm liste'));
+      await t.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+    }
+
+    testWidgets('list sheet removes exercise without sets', (t) async {
+      final ctx = await _pump(t);
+      await openList(t);
+
+      final sheet = find.byType(BottomSheet);
+      expect(find.descendant(of: sheet, matching: find.text('Bench Press')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Dips')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Plank')), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('remove-bench')));
+      await t.pumpAndSettle();
+
+      expect(ctx.repo.active!.plan.map((p) => p.exerciseId).toList(), ['dips', 'plank']);
+      expect(ctx.repo.active!.currentExerciseId, 'dips');
+      expect(ctx.repo.calls, contains('savePlan'));
+      expect(find.descendant(of: sheet, matching: find.text('Bench Press')), findsNothing);
+      expect(find.descendant(of: sheet, matching: find.text('Dips')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Plank')), findsOneWidget);
+      expect(find.text('DİPS'), findsOneWidget);
+    });
+
+    testWidgets('no remove button for exercise with sets', (t) async {
+      await _pump(t, sets: [_set('bench', 1), _set('bench', 2)]);
+      await openList(t);
+
+      final sheet = find.byType(BottomSheet);
+      expect(find.byKey(const Key('remove-bench')), findsNothing);
+      expect(find.descendant(of: sheet, matching: find.text('2/3')), findsOneWidget);
+      expect(find.byKey(const Key('remove-dips')), findsOneWidget);
+      expect(find.byKey(const Key('remove-plank')), findsOneWidget);
+    });
+
+    testWidgets('move down reorders plan', (t) async {
+      final ctx = await _pump(t);
+      await openList(t);
+
+      final sheet = find.byType(BottomSheet);
+      expect(t.widget<IconButton>(find.byKey(const Key('move-up-bench'))).onPressed, isNull);
+      expect(t.widget<IconButton>(find.byKey(const Key('move-down-plank'))).onPressed, isNull);
+      expect(
+        t.getTopLeft(find.descendant(of: sheet, matching: find.text('Bench Press'))).dy,
+        lessThan(t.getTopLeft(find.descendant(of: sheet, matching: find.text('Dips'))).dy),
+      );
+
+      await t.tap(find.byKey(const Key('move-down-bench')));
+      await t.pumpAndSettle();
+
+      expect(ctx.repo.active!.plan.map((p) => p.exerciseId).toList(), ['dips', 'bench', 'plank']);
+      expect(ctx.repo.calls, contains('savePlan'));
+      expect(
+        t.getTopLeft(find.descendant(of: sheet, matching: find.text('Dips'))).dy,
+        lessThan(t.getTopLeft(find.descendant(of: sheet, matching: find.text('Bench Press'))).dy),
+      );
+      expect(t.widget<IconButton>(find.byKey(const Key('move-up-dips'))).onPressed, isNull);
+      expect(t.widget<IconButton>(find.byKey(const Key('move-up-bench'))).onPressed, isNotNull);
+
+      // Sürükle-bırak (onReorderItem: düzeltilmiş indeks) ve 48 dp dokunma alanları.
+      expect(find.byIcon(Icons.drag_handle), findsNWidgets(3));
+      for (final key in const [Key('remove-dips'), Key('move-up-bench'), Key('move-down-bench')]) {
+        final s = t.getSize(find.byKey(key));
+        expect(s.width, greaterThanOrEqualTo(48));
+        expect(s.height, greaterThanOrEqualTo(48));
+      }
+      t.widget<ReorderableListView>(find.byType(ReorderableListView)).onReorderItem!(0, 1);
+      await t.pumpAndSettle();
+      expect(ctx.repo.active!.plan.map((p) => p.exerciseId).toList(), ['bench', 'dips', 'plank']);
+    });
+
+    testWidgets('tapping row selects exercise and closes sheet', (t) async {
+      final ctx = await _pump(t);
+      await openList(t);
+
+      await t.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Plank')));
+      await t.pumpAndSettle();
+
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(ctx.repo.active!.currentExerciseId, 'plank');
+      expect(find.text('PLANK'), findsOneWidget);
+    });
+  });
 }

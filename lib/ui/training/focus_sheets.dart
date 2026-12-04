@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/active_workout_controller.dart';
 import '../../app/workout_providers.dart';
 import '../../domain/active_workout.dart';
 import '../../domain/turkish_text.dart';
@@ -482,38 +483,235 @@ class _ExerciseSearchPageState extends ConsumerState<ExerciseSearchPage> {
 }
 
 /// Tüm hareket listesi (üstteki liste düğmesi); seçilen hareketin kimliğini döndürür.
+/// Pencere açıkken sürükleme ya da yukarı/aşağı ile sıralanır; seti olmayanlar çıkarılabilir.
 Future<String?> showExerciseList(
   BuildContext context, {
   required List<RailItem> items,
   required Map<String, String> progress,
   required String? currentId,
+  required Set<String> removable,
+  required Future<void> Function(String id, int newIndex) onMove,
+  required Future<void> Function(String id) onRemove,
 }) {
   final t = mf(context);
   return showModalBottomSheet<String>(
     context: context,
+    isScrollControlled: true,
     showDragHandle: true,
     backgroundColor: t.surface,
-    builder: (ctx) => SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        children: [
-          for (final it in items)
-            ListTile(
-              minTileHeight: 56,
-              selected: it.id == currentId,
-              selectedColor: t.text,
-              leading: Icon(
-                it.complete ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-                color: it.complete ? t.text : t.textMuted,
-              ),
-              title: Text(it.name, style: TextStyle(color: t.text)),
-              trailing: Text(progress[it.id] ?? '', style: TextStyle(color: t.textMuted)),
-              onTap: () => Navigator.pop(ctx, it.id),
-            ),
-        ],
-      ),
+    builder: (_) => _ExerciseListSheet(
+      items: items,
+      progress: progress,
+      currentId: currentId,
+      removable: removable,
+      onMove: onMove,
+      onRemove: onRemove,
     ),
   );
+}
+
+class _ExerciseListSheet extends ConsumerStatefulWidget {
+  const _ExerciseListSheet({
+    required this.items,
+    required this.progress,
+    required this.currentId,
+    required this.removable,
+    required this.onMove,
+    required this.onRemove,
+  });
+
+  final List<RailItem> items;
+  final Map<String, String> progress;
+  final String? currentId;
+  final Set<String> removable;
+  final Future<void> Function(String id, int newIndex) onMove;
+  final Future<void> Function(String id) onRemove;
+
+  @override
+  ConsumerState<_ExerciseListSheet> createState() => _ExerciseListSheetState();
+}
+
+class _ExerciseListSheetState extends ConsumerState<_ExerciseListSheet> {
+  bool _popped = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mf(context);
+    // Son hareket de çıkarılırsa boş pencereyi kapat; odak ekranı boş plan mesajını gösterir.
+    ref.listen(activeWorkoutControllerProvider, (prev, next) {
+      final prevW = prev?.value;
+      final nextW = next.value;
+      if (prevW != null && nextW != null && nextW.plan.isEmpty && mounted && !_popped) {
+        _popped = true;
+        Navigator.of(context).pop();
+      }
+    });
+
+    final w = ref.watch(activeWorkoutControllerProvider).value;
+    final initialNames = {for (final it in widget.items) it.id: it.name};
+    final liveItems = w == null
+        ? widget.items
+        : [
+            for (final p in w.plan)
+              RailItem(
+                id: p.exerciseId,
+                name:
+                    ref.watch(exerciseInfoProvider(p.exerciseId)).value?.nameTr ??
+                    initialNames[p.exerciseId] ??
+                    '…',
+                complete: w.doneSets(p.exerciseId) >= p.targetSets,
+              ),
+          ];
+    final liveProgress = w == null
+        ? widget.progress
+        : {for (final p in w.plan) p.exerciseId: '${w.doneSets(p.exerciseId)}/${p.targetSets}'};
+    final liveCurrentId = w == null ? widget.currentId : w.currentExerciseId;
+    final liveRemovable = w == null
+        ? widget.removable
+        : {
+            for (final p in w.plan)
+              if (w.doneSets(p.exerciseId) == 0) p.exerciseId,
+          };
+
+    if (liveItems.isEmpty) {
+      return const SafeArea(child: SizedBox.shrink());
+    }
+
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.75),
+        child: ReorderableListView.builder(
+          shrinkWrap: true,
+          buildDefaultDragHandles: false,
+          itemCount: liveItems.length,
+          proxyDecorator: (child, _, _) => Material(elevation: 4, color: t.surface, child: child),
+          // onReorderItem, çıkarılan öğe için newIndex'i zaten düzeltilmiş verir.
+          onReorderItem: (oldIndex, newIndex) {
+            if (newIndex == oldIndex) return;
+            unawaited(widget.onMove(liveItems[oldIndex].id, newIndex));
+          },
+          itemBuilder: (_, i) {
+            final it = liveItems[i];
+            return _row(
+              context,
+              t,
+              it,
+              index: i,
+              total: liveItems.length,
+              selected: it.id == liveCurrentId,
+              canRemove: liveRemovable.contains(it.id),
+              progressText: liveProgress[it.id] ?? '',
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _row(
+    BuildContext context,
+    MfTheme t,
+    RailItem it, {
+    required int index,
+    required int total,
+    required bool selected,
+    required bool canRemove,
+    required String progressText,
+  }) {
+    final isFirst = index == 0;
+    final isLast = index == total - 1;
+    return Material(
+      key: ValueKey('list-item-${it.id}'),
+      type: selected ? MaterialType.canvas : MaterialType.transparency,
+      color: selected ? t.surfaceMuted : null,
+      child: InkWell(
+        onTap: () => Navigator.pop(context, it.id),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Row(
+              children: [
+                ReorderableDragStartListener(
+                  index: index,
+                  child: Tooltip(
+                    message: '${it.name} sıralamak için sürükle',
+                    child: SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Center(child: Icon(Icons.drag_handle, color: t.textMuted)),
+                    ),
+                  ),
+                ),
+                Icon(
+                  it.complete ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+                  size: 18,
+                  color: it.complete ? t.text : t.textMuted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      it.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.text,
+                        fontSize: 15,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+                if (canRemove)
+                  IconButton(
+                    key: Key('remove-${it.id}'),
+                    tooltip: '${it.name} hareketini çıkar',
+                    onPressed: () => unawaited(widget.onRemove(it.id)),
+                    style: IconButton.styleFrom(
+                      foregroundColor: t.textMuted,
+                      minimumSize: const Size(48, 48),
+                      padding: EdgeInsets.zero,
+                    ),
+                    icon: const Icon(Icons.close, size: 20),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(progressText, style: TextStyle(color: t.textMuted, fontSize: 13)),
+                  ),
+                IconButton(
+                  key: Key('move-up-${it.id}'),
+                  tooltip: '${it.name} hareketini yukarı taşı',
+                  onPressed: isFirst ? null : () => unawaited(widget.onMove(it.id, index - 1)),
+                  style: IconButton.styleFrom(
+                    foregroundColor: t.text,
+                    disabledForegroundColor: t.border,
+                    minimumSize: const Size(48, 48),
+                    padding: EdgeInsets.zero,
+                  ),
+                  icon: const Icon(Icons.arrow_upward, size: 20),
+                ),
+                IconButton(
+                  key: Key('move-down-${it.id}'),
+                  tooltip: '${it.name} hareketini aşağı taşı',
+                  onPressed: isLast ? null : () => unawaited(widget.onMove(it.id, index + 1)),
+                  style: IconButton.styleFrom(
+                    foregroundColor: t.text,
+                    disabledForegroundColor: t.border,
+                    minimumSize: const Size(48, 48),
+                    padding: EdgeInsets.zero,
+                  ),
+                  icon: const Icon(Icons.arrow_downward, size: 20),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// "Antrenmanı bitir / devam" sorusu; "Bitir" seçilirse true.
