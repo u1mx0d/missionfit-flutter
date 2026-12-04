@@ -1218,6 +1218,22 @@ void main() {
       expect(find.byType(BottomSheet), findsOneWidget);
     }
 
+    testWidgets('removing every exercise shows the empty plan state', (t) async {
+      final ctx = await _pump(t);
+      await openList(t);
+      for (final id in const ['bench', 'dips', 'plank']) {
+        await t.tap(find.byKey(Key('remove-$id')));
+        await t.pumpAndSettle();
+      }
+      expect(ctx.repo.active!.plan, isEmpty);
+      expect(ctx.repo.active!.currentExerciseId, isNull);
+      if (find.byType(BottomSheet).evaluate().isNotEmpty) {
+        await t.tapAt(const Offset(10, 10));
+        await t.pumpAndSettle();
+      }
+      expect(find.text('Başlamak için aşağıdan hareket ekle.'), findsOneWidget);
+    });
+
     testWidgets('list sheet removes exercise without sets', (t) async {
       final ctx = await _pump(t);
       await openList(t);
