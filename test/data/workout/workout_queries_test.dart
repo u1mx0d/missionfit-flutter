@@ -711,4 +711,39 @@ void main() {
       expect(await q.burnedKcalOn(uid, '2026-11-19'), 0.0);
     });
   });
+
+  group('watchCompletedSessionCount', () {
+    test('yalnız ilgili kullanıcı ve yerel gündeki tamamlanan oturumları izler', () async {
+      Future<void> insertSession(String id, String date, String status, {String user = uid}) => db
+          .into(db.workoutSessions)
+          .insert(
+            WorkoutSessionsCompanion.insert(
+              id: id,
+              userId: user,
+              startedAt: '${date}T10:00:00Z',
+              endedAt: Value(status == 'active' ? null : '${date}T11:00:00Z'),
+              localDate: date,
+              weekKey: '2026-11-16',
+              status: Value(status),
+              createdAt: ts,
+              updatedAt: ts,
+            ),
+          );
+
+      await insertSession('act', '2026-11-18', 'active');
+      await insertSession('ab', '2026-11-18', 'abandoned');
+      await insertSession('otherDay', '2026-11-17', 'completed');
+      await insertSession('otherUser', '2026-11-18', 'completed', user: 'u2');
+
+      expect(await q.watchCompletedSessionCount(uid, '2026-11-18').first, 0);
+
+      final stream = q.watchCompletedSessionCount(uid, '2026-11-18');
+      final expectation = expectLater(stream, emitsInOrder([0, 1, 0]));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await insertSession('c1', '2026-11-18', 'completed');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await (db.delete(db.workoutSessions)..where((r) => r.id.equals('c1'))).go();
+      await expectation;
+    });
+  });
 }

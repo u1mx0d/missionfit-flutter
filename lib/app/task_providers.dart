@@ -2,16 +2,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/tasks/task_queries.dart';
 import '../data/tasks/task_repository.dart';
+import '../domain/auto_tasks.dart';
 import '../domain/dates.dart';
 import '../domain/tasks.dart';
+import 'food_providers.dart';
 import 'profile_controller.dart';
 import 'providers.dart';
 import 'today_provider.dart';
+import 'workout_providers.dart';
 
-// UI katmanı veri katmanını içe aktaramaz; sorgu ve depo modelleri buradan açılır.
+// UI katmanı veri katmanını içe aktaramaz; sorgu, depo ve otomatik görev modelleri buradan açılır.
 export '../data/tasks/task_queries.dart'
     show DefaultTaskOption, LocalDateRange, TaskItem, TaskQueries;
 export '../data/tasks/task_repository.dart' show TaskRepository;
+export '../domain/auto_tasks.dart' show AutoKind, AutoProgress, autoKindForSlug;
 
 final taskQueriesProvider = Provider<TaskQueries>(
   (ref) => TaskQueries(ref.watch(databaseProvider)),
@@ -47,3 +51,43 @@ final taskCompletionsProvider = StreamProvider<List<TaskCompletion>>((ref) {
 final defaultTasksProvider = FutureProvider<List<DefaultTaskOption>>(
   (ref) => ref.watch(taskQueriesProvider).defaultTasks(),
 );
+
+/// Bugün planlı otomatik bir görevin canlı ilerlemesini döner; otomatik değilse,
+/// bugün planlı değilse ya da ilgili veri henüz yüklenmediyse `null`.
+final autoTaskProgressProvider = Provider.family<AutoProgress?, String>((ref, taskId) {
+  final today = ref.watch(todayProvider.select((t) => t.date));
+  final tasks = ref.watch(tasksProvider).value;
+  if (tasks == null) return null;
+
+  TaskItem? item;
+  for (final t in tasks) {
+    if (t.def.id == taskId) {
+      item = t;
+      break;
+    }
+  }
+  if (item == null || !occursOn(item.def, today)) return null;
+
+  final kind = autoKindForSlug(item.defaultSlug);
+  if (kind == null) return null;
+
+  switch (kind) {
+    case AutoKind.workout:
+      final count = ref.watch(completedSessionCountProvider(today)).value;
+      if (count == null) return null;
+      return autoProgressFor(kind, AutoTaskSignals(completedWorkouts: count));
+    case AutoKind.meals:
+      final foods = ref.watch(dayFoodsProvider(today)).value;
+      if (foods == null) return null;
+      return autoProgressFor(kind, AutoTaskSignals(loggedMeals: {for (final f in foods) f.meal}));
+    case AutoKind.protein:
+      final foods = ref.watch(dayFoodsProvider(today)).value;
+      if (foods == null) return null;
+      final target = ref.watch(macroTargetsProvider.select((m) => m.protein));
+      final protein = foods.fold<double>(
+        0,
+        (sum, f) => sum + (f.protein.isFinite && f.protein > 0 ? f.protein : 0),
+      );
+      return autoProgressFor(kind, AutoTaskSignals(proteinGrams: protein, proteinTargetG: target));
+  }
+});

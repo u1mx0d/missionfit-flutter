@@ -242,6 +242,16 @@ class WorkoutQueries {
     return sum;
   }
 
+  /// [date] yerel gününde kullanıcının tamamlanan antrenman oturumu sayısını izler.
+  Stream<int> watchCompletedSessionCount(String userId, LocalDate date) {
+    final s = _db.workoutSessions;
+    return (_db.select(s)..where(
+          (r) => r.userId.equals(userId) & r.localDate.equals(date) & r.status.equals('completed'),
+        ))
+        .watch()
+        .map((rows) => rows.length);
+  }
+
   Future<({List<MuscleInfo> muscles, List<ExerciseMuscle> exerciseMuscles})>
   _muscleCatalog() async {
     final groups = await _db.select(_db.muscleGroups).get();

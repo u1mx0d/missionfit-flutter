@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:missionfit/app/auto_task_sync.dart';
 import 'package:missionfit/app/food_providers.dart';
 import 'package:missionfit/app/profile_controller.dart';
 import 'package:missionfit/app/today_provider.dart';
@@ -113,6 +114,7 @@ Future<(ProviderContainer, GoRouter?)> _pump(
       todayProvider.overrideWith(() => _FixedToday(today)),
       foodQueriesProvider.overrideWithValue(queries),
       burnedKcalProvider.overrideWith((ref, date) => date == _todayDate ? burned : 0.0),
+      autoTaskSyncProvider.overrideWith((ref) {}),
     ],
   );
   addTearDown(container.dispose);

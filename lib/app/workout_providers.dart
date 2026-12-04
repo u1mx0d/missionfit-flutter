@@ -60,6 +60,16 @@ final burnedKcalProvider = FutureProvider.family<double, String>((ref, localDate
   return ref.watch(workoutQueriesProvider).burnedKcalOn(userId, localDate);
 });
 
+/// Belirli bir yerel günde (`YYYY-MM-DD`) tamamlanan antrenman oturumu sayısını izler.
+final completedSessionCountProvider = StreamProvider.autoDispose.family<int, LocalDate>((
+  ref,
+  date,
+) {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return Stream.value(0);
+  return ref.watch(workoutQueriesProvider).watchCompletedSessionCount(userId, date);
+});
+
 /// Antrenman özeti: oturumun kendisi, yalnızca bu oturumun maketi ve kırılan rekorlar.
 typedef WorkoutSummaryView = ({
   SessionSummaryData data,
