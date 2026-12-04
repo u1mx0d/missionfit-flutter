@@ -126,7 +126,7 @@ Modüller aynı kalıyor:
 ## 2026-12-04: Kalori UX düzeltmeleri kodu bitti (KALDIĞIN YER)
 - ui-ux-pro-max denetimi 28 sorun buldu. Spec `docs/superpowers/specs/2026-12-04-kalori-ux-duzeltmeleri-design.md`, plan `docs/superpowers/plans/2026-12-04-kalori-ux-duzeltmeleri.md`. Defter: `.superpowers/sdd/2026-12-04-kalori-ux-duzeltmeleri/progress.md`.
 - Görev 1-7 tamam (1044 test): tek pencerede çoklu ekleme + toplu geri al, favoriler (yıldız / uzun basma; id uuid v5), akıcı arama + "Elle ekle", kaydırarak silme, tek aşım rengi (danger), yakılan kalori satırı, miktar ekranında büyük kalori + hazır miktarlar, en az 12 pt, 4 temada kontrast (açık temada macroFat #6E6863).
-- **Kalan: Görev 8, telefonda deneme.** APK derlendi (`build/app/outputs/flutter-apk/app-debug.apk`), telefon bağlı değildi → `adb install -r`.
+- Görev 8: telefonda denendi, çalışıyor (2026-12-04).
 - Antrenman sekmesi de denetlendi (konuşmada 10 madde): en büyükleri "Antrenmana başla" ilk ekranda görünmüyor, hareket seçimi boş açılıyor, seçilenler görünmüyor, antrenmanda hareket çıkarılamıyor. Kalori denemesinden sonra Antrenman için tasarım + plan.
 - Sonra: Aşama 4 (Görevler); tasarımda senaryo yürüyüşü + kontrol listesi zorunlu (hafıza `design-flow-walkthrough`).
 
@@ -147,5 +147,5 @@ Modüller aynı kalıyor:
 - Spec `docs/superpowers/specs/2026-12-04-asama-4-gorevler-design.md` (onaylı), plan `docs/superpowers/plans/2026-12-04-asama-4-gorevler.md`, görsel taslak https://claude.ai/artifact/B14f9VCWWPrZnpepzCUhQ3
 - 7 kod görevi tamam (1157 test): esnek seri (5+ görevde %80, 2-4'te 1 eksik), 7 gün şeridi, sıradaki kartı, otomatik görevler (antrenman / öğünler / protein), bildirim 10 dk önce + "Yaptım" (uygulama kapalıyken de), neden (`note`), Bugün tamam anı, haftalık bakış, ekle/düzenle penceresi (Durdur/Sil + Geri al), Bugün sekmesinde "Görevler x/y".
 - "Haftalık tartıl" otomatik değil: kilo geçmişi tablosu yok.
-- **Kalan: Görev 8, telefonda deneme.** APK derli → `adb install -r build/app/outputs/flutter-apk/app-debug.apk`. Commit'ler push'lanmadı (`! git push`).
+- Görev 8: telefonda denendi, hepsi çalışıyor (2026-12-05). Görevler aşaması bitti, push edildi.
 - Ertelenen küçük: çok büyük sistem yazısında alt bar hapı taşabilir.
