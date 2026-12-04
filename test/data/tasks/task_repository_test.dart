@@ -257,6 +257,33 @@ void main() {
   });
 
   group('restore', () {
+    test('restore keeps original createdAt so list order is unchanged', () async {
+      final taskId = await repo.create(
+        title: 'Vitamin al',
+        repeat: const Daily(),
+        startDate: '2026-12-01',
+      );
+      final original = (await db.select(db.tasks).getSingle()).createdAt;
+      now = now.add(const Duration(hours: 3));
+
+      await repo.delete(taskId);
+      await repo.restore(
+        TaskItem(
+          def: TaskDef(
+            id: taskId,
+            title: 'Vitamin al',
+            time: null,
+            repeatRule: const Daily(),
+            startDate: '2026-12-01',
+            isActive: true,
+          ),
+        ),
+        const [],
+      );
+
+      expect((await db.select(db.tasks).getSingle()).createdAt, original);
+    });
+
     test('restore recreates deleted task and completions and enqueues upserts', () async {
       await db
           .into(db.defaultTasks)

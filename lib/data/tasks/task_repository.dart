@@ -208,7 +208,12 @@ class TaskRepository {
   });
 
   /// Görevi ve tüm tamamlamalarını yerelden siler; her biri için outbox'a `delete` yazar.
+  /// Geri al için silinen görevlerin ilk oluşturulma zamanı (liste sırası korunur).
+  final _deletedCreatedAt = <String, String>{};
+
   Future<void> delete(String id) => _db.transaction(() async {
+    final existing = await (_db.select(_db.tasks)..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (existing != null) _deletedCreatedAt[id] = existing.createdAt;
     final completions = await (_db.select(
       _db.taskCompletions,
     )..where((t) => t.taskId.equals(id))).get();
@@ -256,7 +261,7 @@ class TaskRepository {
           startDate: item.def.startDate,
           defaultTaskId: defaultTaskId,
           isActive: item.def.isActive,
-          createdAt: nowIso,
+          createdAt: _deletedCreatedAt.remove(item.def.id) ?? nowIso,
           updatedAt: nowIso,
         );
         await _writeTask(row);
