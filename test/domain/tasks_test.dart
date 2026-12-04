@@ -209,6 +209,21 @@ void main() {
     });
   });
 
+  group('dayCounts', () {
+    test('dayCounts tablosu', () {
+      expect(dayCounts(scheduled: 1, completed: 1), isTrue);
+      expect(dayCounts(scheduled: 1, completed: 0), isFalse);
+      expect(dayCounts(scheduled: 2, completed: 1), isTrue);
+      expect(dayCounts(scheduled: 4, completed: 3), isTrue);
+      expect(dayCounts(scheduled: 4, completed: 2), isFalse);
+      expect(dayCounts(scheduled: 5, completed: 4), isTrue);
+      expect(dayCounts(scheduled: 5, completed: 3), isFalse);
+      expect(dayCounts(scheduled: 6, completed: 5), isTrue);
+      expect(dayCounts(scheduled: 6, completed: 4), isFalse);
+      expect(dayCounts(scheduled: 0, completed: 0), isFalse);
+    });
+  });
+
   group('taskStreak', () {
     final tasks = [task('su', startDate: '2026-10-01')];
     List<TaskCompletion> done(List<String> dates) => [
@@ -219,6 +234,7 @@ void main() {
       expect(taskStreak(tasks, done(['2026-11-01', '2026-11-02']), '2026-11-03'), (
         current: 2,
         todayComplete: false,
+        neededToday: 1,
       ));
     });
 
@@ -243,20 +259,151 @@ void main() {
       );
     });
 
-    test('çok görevli gün: biri eksikse gün tamam değil', () {
+    test('çok görevli gün: 2 görevde 1i sayılır, 0ı bozar', () {
       final two = [...tasks, task('vitamin', startDate: '2026-10-01')];
-      final completions = [
+      final oneMissing = [
         ...done(['2026-11-02']),
         const TaskCompletion('vitamin', '2026-11-01'),
         ...done(['2026-11-01']),
       ];
-      expect(taskStreak(two, completions, '2026-11-03').current, 0);
-      final allDone = [...completions, const TaskCompletion('vitamin', '2026-11-02')];
-      expect(taskStreak(two, allDone, '2026-11-03').current, 2);
+      expect(taskStreak(two, oneMissing, '2026-11-03').current, 2);
+      final noneOnSecondDay = [
+        const TaskCompletion('vitamin', '2026-11-01'),
+        ...done(['2026-11-01']),
+      ];
+      expect(taskStreak(two, noneOnSecondDay, '2026-11-03').current, 0);
+    });
+
+    test('streak counts flexible days and skips empty days', () {
+      final flexTasks = [
+        for (var i = 0; i < 5; i++)
+          task('t$i', repeatRule: const Weekly([1, 3, 5]), startDate: '2026-10-01'),
+        task('t5', repeatRule: const Weekly([1]), startDate: '2026-10-01'),
+      ];
+      final completions = [
+        // 2026-11-02 (Pzt): 6 görev, 5 bitti → sayılır
+        for (var i = 0; i < 5; i++) TaskCompletion('t$i', '2026-11-02'),
+        // 2026-11-03 (Sal): 0 görev → atlanır
+        // 2026-11-04 (Çar): 5 görev, 4 bitti → sayılır
+        for (var i = 0; i < 4; i++) TaskCompletion('t$i', '2026-11-04'),
+        // 2026-11-05 (Per): 0 görev → atlanır
+        // 2026-11-06 (Cum, bugün): 5 görev, 3 bitti → henüz sayılmaz
+        for (var i = 0; i < 3; i++) TaskCompletion('t$i', '2026-11-06'),
+      ];
+      expect(taskStreak(flexTasks, completions, '2026-11-06'), (
+        current: 2,
+        todayComplete: false,
+        neededToday: 1,
+      ));
+    });
+
+    test('streak neededToday', () {
+      final six = [for (var i = 0; i < 6; i++) task('t$i', startDate: '2026-11-01')];
+      final threeDone = [for (var i = 0; i < 3; i++) TaskCompletion('t$i', '2026-11-04')];
+      expect(taskStreak(six, threeDone, '2026-11-04'), (
+        current: 0,
+        todayComplete: false,
+        neededToday: 2,
+      ));
+      final fiveDone = [for (var i = 0; i < 5; i++) TaskCompletion('t$i', '2026-11-04')];
+      expect(taskStreak(six, fiveDone, '2026-11-04'), (
+        current: 1,
+        todayComplete: true,
+        neededToday: 0,
+      ));
     });
 
     test('hiç görev yok', () {
-      expect(taskStreak([], [], '2026-11-03'), (current: 0, todayComplete: false));
+      expect(taskStreak([], [], '2026-11-03'), (current: 0, todayComplete: false, neededToday: 0));
+    });
+  });
+
+  group('lastDays', () {
+    test('lastDays marks unscheduled as null', () {
+      final mwf = task('mwf', repeatRule: const Weekly([1, 3, 5]), startDate: '2026-10-01');
+      final done = {'mwf|2026-11-02', 'mwf|2026-11-06'};
+      // 2026-11-02 (Pzt) .. 2026-11-08 (Paz)
+      expect(lastDays(mwf, done, '2026-11-08'), [true, null, false, null, true, null, null]);
+    });
+  });
+
+  group('nextUp', () {
+    TaskOccurrence occ(String id, int? minutes, {bool completed = false}) => TaskOccurrence(
+      taskId: id,
+      title: id,
+      localDate: '2026-11-04',
+      minutes: minutes,
+      completed: completed,
+      overdue: !completed && minutes != null && minutes < 10 * 60,
+    );
+
+    test('nextUp skips completed and past', () {
+      final list = [
+        occ('gecmis', 8 * 60),
+        occ('tamam', 11 * 60, completed: true),
+        occ('sonra', 18 * 60),
+        occ('simdi', 10 * 60),
+        occ('saatsiz', null),
+      ];
+      expect(nextUp(list, 10 * 60)?.taskId, 'simdi');
+    });
+
+    test('nextUp null without timed tasks', () {
+      expect(nextUp([occ('saatsiz', null)], 10 * 60), isNull);
+      expect(
+        nextUp([occ('gecmis', 8 * 60), occ('tamam', 12 * 60, completed: true)], 10 * 60),
+        isNull,
+      );
+      expect(nextUp(const [], 10 * 60), isNull);
+    });
+  });
+
+  group('mostMissed', () {
+    final window = weekWindowForDate('2026-11-08', WeekStartsOn.monday);
+
+    test('mostMissed picks lowest rate with min 3 scheduled', () {
+      final tasks = [
+        task('az', repeatRule: const Weekly([1, 3]), startDate: '2026-10-01'),
+        task('orta', repeatRule: const Weekly([1, 3, 5]), startDate: '2026-10-01'),
+        task('cok', startDate: '2026-10-01'),
+      ];
+      final completions = [
+        const TaskCompletion('orta', '2026-11-02'),
+        const TaskCompletion('cok', '2026-11-02'),
+        const TaskCompletion('cok', '2026-11-03'),
+        const TaskCompletion('cok', '2026-11-04'),
+        const TaskCompletion('cok', '2026-11-05'),
+      ];
+      expect(mostMissed(tasks, completions, window, '2026-11-08'), (
+        taskId: 'orta',
+        done: 1,
+        scheduled: 3,
+      ));
+
+      // Eşit oranda daha çok planlı olan seçilir (1/3 vs 2/6)
+      final tieTasks = [
+        task('azPlan', repeatRule: const Weekly([1, 3, 5]), startDate: '2026-10-01'),
+        task('cokPlan', repeatRule: const Weekly([1, 2, 3, 4, 5, 6]), startDate: '2026-10-01'),
+      ];
+      final tieCompletions = [
+        const TaskCompletion('azPlan', '2026-11-02'),
+        const TaskCompletion('cokPlan', '2026-11-02'),
+        const TaskCompletion('cokPlan', '2026-11-03'),
+      ];
+      expect(mostMissed(tieTasks, tieCompletions, window, '2026-11-08'), (
+        taskId: 'cokPlan',
+        done: 2,
+        scheduled: 6,
+      ));
+    });
+
+    test('mostMissed null when all done', () {
+      final tasks = [
+        task('gunluk', startDate: '2026-10-01'),
+        task('az', repeatRule: const Weekly([1, 3]), startDate: '2026-10-01'),
+      ];
+      final completions = [for (var d = 2; d <= 8; d++) TaskCompletion('gunluk', '2026-11-0$d')];
+      expect(mostMissed(tasks, completions, window, '2026-11-08'), isNull);
     });
   });
 

@@ -114,6 +114,33 @@ Set<String> completionSet(List<TaskCompletion> completions) => {
   for (final c in completions) '${c.taskId}|${c.localDate}',
 };
 
+/// [today] dahil son [days] günün durumunu en eskiden bugüne döndürür.
+/// Görev o gün planlı değilse `null`, planlıysa tamamlanıp tamamlanmadığı döner.
+List<bool?> lastDays(TaskDef task, Set<String> done, LocalDate today, {int days = 7}) {
+  if (days <= 0) return const [];
+  final out = <bool?>[];
+  for (final date in daysBetween(addDays(today, -(days - 1)), today)) {
+    out.add(occursOn(task, date) ? done.contains('${task.id}|$date') : null);
+  }
+  return out;
+}
+
+/// Bugünkü görevler arasından bitmemiş ve saati [nowMinutes] veya sonrasında olan
+/// en erken saatli görevi döndürür; uygun görev yoksa `null`.
+TaskOccurrence? nextUp(List<TaskOccurrence> today, int nowMinutes) {
+  TaskOccurrence? best;
+  for (final occ in today) {
+    final minutes = occ.minutes;
+    if (occ.completed || minutes == null || minutes < nowMinutes) continue;
+    if (best == null ||
+        minutes < best.minutes! ||
+        (minutes == best.minutes! && occ.title.compareTo(best.title) < 0)) {
+      best = occ;
+    }
+  }
+  return best;
+}
+
 List<TaskOccurrence> tasksForDate(
   List<TaskDef> tasks,
   List<TaskCompletion> completions,
