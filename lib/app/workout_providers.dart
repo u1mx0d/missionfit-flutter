@@ -152,6 +152,13 @@ final templateExercisesProvider = FutureProvider.autoDispose
       (ref, templateId) => ref.watch(workoutQueriesProvider).templateExercises(templateId),
     );
 
+/// Kullanıcının son yaptığı hareketler (hareket seçimi varsayılan listesi).
+final recentExercisesProvider = FutureProvider.autoDispose<List<ExerciseOption>>((ref) {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return const [];
+  return ref.watch(workoutQueriesProvider).recentExercises(userId);
+});
+
 /// Varsayılan dinlenme (sn); hareketin hatırlanan süresi varsa sayaç onu kullanır.
 const defaultRestSeconds = 90;
 

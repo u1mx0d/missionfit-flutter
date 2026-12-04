@@ -259,6 +259,28 @@ void main() {
     });
   });
 
+  group('recentExercises', () {
+    test('recentExercises orders by last done and limits', () async {
+      await session('s1', '2026-11-10', 'completed');
+      await set('s1', 'bench', 0, 1, at: '10:05');
+      await set('s1', 'squat', 1, 1, at: '10:15');
+      await session('s2', '2026-11-12', 'completed');
+      await set('s2', 'dips', 0, 1, at: '09:00');
+      await set('s2', 'bench', 1, 1, at: '09:30');
+
+      final r = await q.recentExercises(uid, limit: 2);
+      expect(r.map((e) => e.id), ['bench', 'dips']);
+      expect(r[0].nameTr, 'Bench Press');
+      expect(r[0].lastDoneAt, DateTime.utc(2026, 11, 12, 9, 30));
+      expect(r[0].region, BodyRegion.chest);
+      expect(r[1].lastDoneAt, DateTime.utc(2026, 11, 12, 9, 0));
+      expect(r[1].region, BodyRegion.arms);
+
+      expect((await q.recentExercises(uid)).map((e) => e.id), ['bench', 'dips', 'squat']);
+      expect(await q.recentExercises('u2'), isEmpty);
+    });
+  });
+
   group('exercisesByIds', () {
     test('ad, takip, ekipman ve birincil kasın bölgesi', () async {
       final m = await q.exercisesByIds(['bench', 'dips', 'yok']);

@@ -100,6 +100,20 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
   Future<void> addExercise(PlannedExercise e) =>
       _serial(() async => _savePlan((await _current()).addExercise(e)));
 
+  /// Seti yoksa hareketi plandan çıkarır ve planı kaydeder.
+  Future<void> removeExercise(String exerciseId) => _serial(() async {
+    final w = await _current();
+    final next = w.removeExercise(exerciseId);
+    if (next != w) await _savePlan(next);
+  });
+
+  /// Hareketi planda [newIndex] konumuna taşır ve planı kaydeder.
+  Future<void> moveExercise(String exerciseId, int newIndex) => _serial(() async {
+    final w = await _current();
+    final next = w.moveExercise(exerciseId, newIndex);
+    if (next != w) await _savePlan(next);
+  });
+
   /// Set sayısı "+": hedefi bir artırır (hedef bir sınır değildir; en çok 50).
   Future<void> addTargetSet(String exerciseId) => _changeTarget(exerciseId, 1);
 

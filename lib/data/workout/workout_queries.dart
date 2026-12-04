@@ -442,6 +442,32 @@ class WorkoutQueries {
     ];
   }
 
+  /// Kullanıcının son yaptığı hareketler (son yapılma tarihine göre azalan).
+  Future<List<ExerciseOption>> recentExercises(String userId, {int limit = 15}) async {
+    if (limit <= 0) return const [];
+    final done = await _lastDone(userId);
+    if (done.isEmpty) return const [];
+    final ordered = done.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final info = await exercisesByIds([for (final e in ordered) e.key]);
+    final out = <ExerciseOption>[];
+    for (final e in ordered) {
+      final opt = info[e.key];
+      if (opt == null) continue;
+      out.add(
+        ExerciseOption(
+          id: opt.id,
+          nameTr: opt.nameTr,
+          tracking: opt.tracking,
+          equipment: opt.equipment,
+          lastDoneAt: e.value,
+          region: opt.region,
+        ),
+      );
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
   /// Verilen hareketler (aktif olmayanlar da): ad, takip, ekipman ve birincil kasın bölgesi.
   Future<Map<String, ExerciseOption>> exercisesByIds(Iterable<String> ids) async {
     final idList = ids.toSet();

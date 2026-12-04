@@ -131,6 +131,71 @@ void main() {
     });
   });
 
+  group('removeExercise', () {
+    test('remove exercise without sets removes it', () {
+      final w = base([ex('A'), ex('B')], current: 'A');
+      final next = w.removeExercise('B');
+      expect(next.plan.map((e) => e.exerciseId), ['A']);
+      expect(next.currentExerciseId, 'A');
+    });
+
+    test('remove exercise with sets throws', () {
+      final w = base([ex('A'), ex('B')]).logSet(set('A', 0, 1, reps: 8));
+      expect(() => w.removeExercise('A'), throwsStateError);
+      expect(w.plan.map((e) => e.exerciseId), ['A', 'B']);
+      expect(w.sets, hasLength(1));
+    });
+
+    test('remove current exercise moves to next undone', () {
+      final w = base([
+        ex('A', target: 1),
+        ex('B'),
+        ex('C'),
+        ex('D'),
+      ], current: 'B').logSet(set('A', 0, 1, reps: 8));
+      final next = w.removeExercise('B');
+      expect(next.plan.map((e) => e.exerciseId), ['A', 'C', 'D']);
+      expect(next.currentExerciseId, 'C');
+
+      // C de doluysa bir sonraki yapılmamış olan D'ye geçer.
+      final w2 = base([
+        ex('A', target: 1),
+        ex('B'),
+        ex('C', target: 1),
+        ex('D'),
+      ], current: 'B').logSet(set('A', 0, 1, reps: 8)).logSet(set('C', 2, 1, reps: 8));
+      final next2 = w2.removeExercise('B');
+      expect(next2.currentExerciseId, 'D');
+    });
+
+    test('remove current last exercise moves to previous', () {
+      final w = base([ex('A'), ex('B')], current: 'B');
+      final next = w.removeExercise('B');
+      expect(next.plan.map((e) => e.exerciseId), ['A']);
+      expect(next.currentExerciseId, 'A');
+    });
+
+    test('remove last exercise empties plan', () {
+      final w = base([ex('A')], current: 'A');
+      final next = w.removeExercise('A');
+      expect(next.plan, isEmpty);
+      expect(next.currentExerciseId, isNull);
+    });
+  });
+
+  group('moveExercise', () {
+    test('move exercise reorders and clamps index', () {
+      final w = base([ex('A'), ex('B'), ex('C')], current: 'B');
+      final end = w.moveExercise('A', 99);
+      expect(end.plan.map((e) => e.exerciseId), ['B', 'C', 'A']);
+      expect(end.currentExerciseId, 'B');
+
+      final start = end.moveExercise('A', -5);
+      expect(start.plan.map((e) => e.exerciseId), ['A', 'B', 'C']);
+      expect(start.currentExerciseId, 'B');
+    });
+  });
+
   group('prefill', () {
     final last = [
       set('bench', 0, 1, w: 60, reps: 8),

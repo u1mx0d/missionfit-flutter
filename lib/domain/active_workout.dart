@@ -166,22 +166,67 @@ class ActiveWorkout {
 
   int doneSets(String exerciseId) => _of(exerciseId).length;
 
+  static const _keepCurrent = Object();
+
   ActiveWorkout _copy({
     List<PlannedExercise>? plan,
     List<LoggedSet>? sets,
-    String? currentExerciseId,
+    Object? currentExerciseId = _keepCurrent,
   }) => ActiveWorkout(
     sessionId: sessionId,
     startedAt: startedAt,
     plan: plan ?? this.plan,
     sets: sets ?? this.sets,
-    currentExerciseId: currentExerciseId ?? this.currentExerciseId,
+    currentExerciseId: identical(currentExerciseId, _keepCurrent)
+        ? this.currentExerciseId
+        : currentExerciseId as String?,
   );
 
   /// Aynı hareket varsa değişmez; yenisi planın sonuna eklenir ve seçilir.
   ActiveWorkout addExercise(PlannedExercise e) {
     if (plan.any((p) => p.exerciseId == e.exerciseId)) return this;
     return _copy(plan: [...plan, e], currentExerciseId: e.exerciseId);
+  }
+
+  /// Seti yoksa hareketi plandan çıkarır; seçili hareket çıkarıldıysa sıradaki yapılmamış
+  /// harekete, o yoksa bir öncekine geçer (plan boşsa null).
+  ActiveWorkout removeExercise(String exerciseId) {
+    if (doneSets(exerciseId) > 0) {
+      throw StateError('Seti olan hareket çıkarılamaz.');
+    }
+    final idx = plan.indexWhere((p) => p.exerciseId == exerciseId);
+    if (idx < 0) return this;
+    final nextPlan = [
+      for (var i = 0; i < plan.length; i++)
+        if (i != idx) plan[i],
+    ];
+    final nextCurrent = currentExerciseId == exerciseId
+        ? _nextCurrentAfterRemoval(nextPlan, idx)
+        : currentExerciseId;
+    return _copy(plan: nextPlan, currentExerciseId: nextCurrent);
+  }
+
+  String? _nextCurrentAfterRemoval(List<PlannedExercise> nextPlan, int removedIndex) {
+    if (nextPlan.isEmpty) return null;
+    for (var i = removedIndex; i < nextPlan.length; i++) {
+      final p = nextPlan[i];
+      if (doneSets(p.exerciseId) < p.targetSets) return p.exerciseId;
+    }
+    if (removedIndex > 0) return nextPlan[removedIndex - 1].exerciseId;
+    return nextPlan.first.exerciseId;
+  }
+
+  /// Hareketi [newIndex] konumuna taşır (`[0, plan.length - 1]` aralığına kısılır);
+  /// seçili hareket değişmez.
+  ActiveWorkout moveExercise(String exerciseId, int newIndex) {
+    final oldIndex = plan.indexWhere((p) => p.exerciseId == exerciseId);
+    if (oldIndex < 0 || plan.length <= 1) return this;
+    final target = newIndex.clamp(0, plan.length - 1);
+    if (target == oldIndex) return this;
+    final reordered = [...plan];
+    final moved = reordered.removeAt(oldIndex);
+    reordered.insert(target, moved);
+    return _copy(plan: reordered);
   }
 
   ActiveWorkout select(String exerciseId) => _copy(currentExerciseId: exerciseId);

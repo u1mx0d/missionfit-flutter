@@ -176,6 +176,30 @@ void main() {
     expect(again.currentExerciseId, 'bench');
   });
 
+  test('removeExercise persists plan', () async {
+    await c.read(activeWorkoutControllerProvider.future);
+    await ctl().start(const [bench, dips]);
+    await ctl().removeExercise('dips');
+    expect(state()!.plan, [bench]);
+    expect(state()!.currentExerciseId, 'bench');
+    c.invalidate(activeWorkoutControllerProvider);
+    final again = await c.read(activeWorkoutControllerProvider.future);
+    expect(again!.plan, [bench]);
+    expect(again.currentExerciseId, 'bench');
+  });
+
+  test('moveExercise persists plan', () async {
+    await c.read(activeWorkoutControllerProvider.future);
+    await ctl().start(const [bench, dips]);
+    await ctl().moveExercise('dips', 0);
+    expect(state()!.plan, [dips, bench]);
+    expect(state()!.currentExerciseId, 'bench');
+    c.invalidate(activeWorkoutControllerProvider);
+    final again = await c.read(activeWorkoutControllerProvider.future);
+    expect(again!.plan, [dips, bench]);
+    expect(again.currentExerciseId, 'bench');
+  });
+
   test('completeSet seçili harekete yazar ve taslağı temizler', () async {
     await c.read(activeWorkoutControllerProvider.future);
     await ctl().start(const [bench, dips]);
