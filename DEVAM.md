@@ -122,3 +122,10 @@ Modüller aynı kalıyor:
 - **Görev 9'da henüz denenmeyenler:** kategoriler ve yeni yemekler aramada, elle giriş, düzenle/sil/geri al, dünkü öğünü tekrarla, takvim, Beslenme hedeflerim.
 - Telefon bağlantısı notu: Nothing'de Developer options kendiliğinden kapanabiliyor → USB debugging de kapanır, izin penceresi çıkmaz. Ayarlarda "Build number" ara, 7 kez dokun.
 - Sonraki büyük adım: **Aşama 4 (Görevler)** beyin fırtınası.
+
+## 2026-12-04: Kalori UX düzeltmeleri kodu bitti (KALDIĞIN YER)
+- ui-ux-pro-max denetimi 28 sorun buldu. Spec `docs/superpowers/specs/2026-12-04-kalori-ux-duzeltmeleri-design.md`, plan `docs/superpowers/plans/2026-12-04-kalori-ux-duzeltmeleri.md`. Defter: `.superpowers/sdd/2026-12-04-kalori-ux-duzeltmeleri/progress.md`.
+- Görev 1-7 tamam (1044 test): tek pencerede çoklu ekleme + toplu geri al, favoriler (yıldız / uzun basma; id uuid v5), akıcı arama + "Elle ekle", kaydırarak silme, tek aşım rengi (danger), yakılan kalori satırı, miktar ekranında büyük kalori + hazır miktarlar, en az 12 pt, 4 temada kontrast (açık temada macroFat #6E6863).
+- **Kalan: Görev 8, telefonda deneme.** APK derlendi (`build/app/outputs/flutter-apk/app-debug.apk`), telefon bağlı değildi → `adb install -r`.
+- Antrenman sekmesi de denetlendi (konuşmada 10 madde): en büyükleri "Antrenmana başla" ilk ekranda görünmüyor, hareket seçimi boş açılıyor, seçilenler görünmüyor, antrenmanda hareket çıkarılamıyor. Kalori denemesinden sonra Antrenman için tasarım + plan.
+- Sonra: Aşama 4 (Görevler); tasarımda senaryo yürüyüşü + kontrol listesi zorunlu (hafıza `design-flow-walkthrough`).
