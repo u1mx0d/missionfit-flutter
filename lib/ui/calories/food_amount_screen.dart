@@ -21,6 +21,24 @@ import '../training/value_entry_sheet.dart';
 
 double _round1(double v) => jsRound(v * 10) / 10;
 
+typedef _AmountPreset = ({double value, String label});
+
+const _servingPresets = <_AmountPreset>[
+  (value: 0.5, label: '½'),
+  (value: 1, label: '1'),
+  (value: 1.5, label: '1½'),
+  (value: 2, label: '2'),
+];
+
+const _gramPresets = <_AmountPreset>[
+  (value: 50, label: '50'),
+  (value: 100, label: '100'),
+  (value: 150, label: '150'),
+  (value: 200, label: '200'),
+];
+
+String _presetKeyValue(double v) => v == v.truncateToDouble() ? v.toInt().toString() : v.toString();
+
 String? _favoriteKey(FoodItem? item) {
   if (item == null) return null;
   if (item.foodId != null) return item.foodId;
@@ -241,6 +259,14 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
     });
   }
 
+  void _selectPreset(double value) {
+    setState(() {
+      _amount = value;
+      // Hazır miktar seçilince elle girilmiş kcal geçersiz kalır.
+      _manualKcal = null;
+    });
+  }
+
   void _switchUnit(AmountUnit target) {
     if (target == _unit) return;
     final sg = _servingGrams;
@@ -436,7 +462,14 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
         foregroundColor: t.text,
         title: Text(
           title,
-          style: TextStyle(fontFamily: t.displayFont, fontWeight: FontWeight.w700),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: t.displayFont,
+            fontSize: 18,
+            height: 1.15,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         actions: [
           if (favKey != null)
@@ -497,8 +530,24 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
                                   ? _servingLabel
                                   : null,
                             ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              alignment: WrapAlignment.center,
+                              children: [
+                                for (final p
+                                    in _unit == AmountUnit.g ? _gramPresets : _servingPresets)
+                                  _PillChip(
+                                    key: Key('preset-${_presetKeyValue(p.value)}'),
+                                    label: p.label,
+                                    selected: (_amount - p.value).abs() < 1e-6,
+                                    onTap: () => _selectPreset(p.value),
+                                  ),
+                              ],
+                            ),
                             if (supportsServing) ...[
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 8),
                               Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
@@ -523,7 +572,7 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      _LiveMacroStrip(values: values),
+                      _KcalAndMacros(values: values),
                       const SizedBox(height: 16),
                       Text(
                         'ÖĞÜN',
@@ -604,8 +653,9 @@ class _FoodAmountScreenState extends ConsumerState<FoodAmountScreen> {
   }
 }
 
-class _LiveMacroStrip extends StatelessWidget {
-  const _LiveMacroStrip({required this.values});
+/// Büyük kalori sayısı ve altında tek satır makro özeti (`P · K · Y g`).
+class _KcalAndMacros extends StatelessWidget {
+  const _KcalAndMacros({required this.values});
 
   final FoodEntryValues values;
 
@@ -613,81 +663,113 @@ class _LiveMacroStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = mf(context);
     final mono = t.family == ThemeFamily.mono;
+    final kcalStr = formatInt(values.kcal);
+    final pStr = formatInt(values.protein);
+    final cStr = formatInt(values.carb);
+    final fStr = formatInt(values.fat);
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 14),
       decoration: BoxDecoration(
         border: Border(
           top: BorderSide(color: t.border),
           bottom: BorderSide(color: t.border),
         ),
       ),
-      child: Row(
-        children: [
-          _MacroCell(label: 'KCAL', value: formatInt(values.kcal), color: t.text, mono: mono),
-          _MacroCell(
-            label: 'PROT',
-            value: formatInt(values.protein),
-            color: t.macroProtein,
-            mono: mono,
-          ),
-          _MacroCell(
-            label: 'KARB',
-            value: formatInt(values.carb),
-            color: mono ? t.text : t.macroCarb,
-            mono: mono,
-          ),
-          _MacroCell(
-            label: 'YAĞ',
-            value: formatInt(values.fat),
-            color: mono ? t.text : t.macroFat,
-            mono: mono,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MacroCell extends StatelessWidget {
-  const _MacroCell({
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.mono,
-  });
-
-  final String label;
-  final String value;
-  final Color color;
-  final bool mono;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = mf(context);
-    return Expanded(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: t.textMuted,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 1.4,
+      // Büyük sayılar telefon yazı ölçeğinde 1,3'e kadar büyür; FittedBox taşmayı önler.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              label: '$kcalStr kilokalori',
+              excludeSemantics: true,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      kcalStr,
+                      key: const Key('amount-kcal'),
+                      style: TextStyle(
+                        color: t.text,
+                        fontFamily: mono ? t.numberFont : t.displayFont,
+                        fontSize: 36,
+                        height: 1.05,
+                        fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'kcal',
+                      style: TextStyle(
+                        color: t.textMuted,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontFamily: mono ? t.numberFont : t.displayFont,
-              fontSize: 20,
-              fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
+            const SizedBox(height: 6),
+            Semantics(
+              label: 'Protein $pStr, karbonhidrat $cStr, yağ $fStr gram',
+              excludeSemantics: true,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text.rich(
+                  key: const Key('amount-macros'),
+                  maxLines: 1,
+                  style: TextStyle(color: t.text, fontSize: 16),
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'P ',
+                        style: TextStyle(color: t.macroProtein, fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(
+                        text: pStr,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      TextSpan(
+                        text: ' · ',
+                        style: TextStyle(color: t.textMuted),
+                      ),
+                      TextSpan(
+                        text: 'K ',
+                        style: TextStyle(color: t.macroCarb, fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(
+                        text: cStr,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      TextSpan(
+                        text: ' · ',
+                        style: TextStyle(color: t.textMuted),
+                      ),
+                      TextSpan(
+                        text: 'Y ',
+                        style: TextStyle(color: t.macroFat, fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(
+                        text: fStr,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      TextSpan(
+                        text: ' g',
+                        style: TextStyle(color: t.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
