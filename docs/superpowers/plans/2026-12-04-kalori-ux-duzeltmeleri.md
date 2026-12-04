@@ -33,7 +33,7 @@
 
 ---
 
-### Görev 1: Ortak varsayılan miktar + ortak yemek satırı
+### Task 1 (Görev 1): Ortak varsayılan miktar + ortak yemek satırı
 
 **Files:**
 - Create: `lib/ui/calories/food_row.dart`
@@ -59,7 +59,7 @@
 - [ ] **Step 4:** `flutter test test/ui/calories` → PASS (eski `add_flow_test` beklentileri 100 g varsayıyorsa porsiyona güncellenir; değişen beklentiyi commit mesajında yaz).
 - [ ] **Step 5:** Commit `feat(calories): ortak yemek satırı ve varsayılan miktar`.
 
-### Görev 2: Favoriler veri katmanı
+### Task 2 (Görev 2): Favoriler veri katmanı
 
 **Files:**
 - Modify: `lib/data/food/food_repository.dart`, `lib/data/food/food_queries.dart`, `lib/app/food_providers.dart`
@@ -86,7 +86,7 @@
 - [ ] **Step 4:** `flutter test test/data/food` → PASS; senkron testleri (`test/data/sync`) de yeşil.
 - [ ] **Step 5:** Commit `feat(food): favori yemekler veri katmanı`.
 
-### Görev 3: Ekleme penceresi oturumu (çoklu ekleme)
+### Task 3 (Görev 3): Ekleme penceresi oturumu (çoklu ekleme)
 
 **Files:**
 - Modify: `lib/ui/calories/add_food_sheet.dart`, `lib/ui/calories/calories_screen.dart`, `lib/ui/calories/food_amount_screen.dart`, `lib/ui/calories/manual_food_screen.dart`
@@ -122,7 +122,7 @@
 - [ ] **Step 4:** `flutter test` → tümü PASS.
 - [ ] **Step 5:** Commit `feat(calories): tek pencerede çoklu ekleme ve toplu geri al`.
 
-### Görev 4: Arama, favoriler bölümü ve pencere ayrıntıları
+### Task 4 (Görev 4): Arama, favoriler bölümü ve pencere ayrıntıları
 
 **Files:**
 - Modify: `lib/ui/calories/add_food_sheet.dart`, `lib/domain/food_categories.dart` (yalnızca ızgara sırası), `lib/ui/calories/food_amount_screen.dart` (yıldız)
@@ -155,7 +155,7 @@
 - [ ] **Step 4:** `flutter test` → PASS.
 - [ ] **Step 5:** Commit `feat(calories): akıcı arama, favoriler ve pencere ayrıntıları`.
 
-### Görev 5: Kalori sekmesi: hiyerarşi, silme, aşım, iskelet
+### Task 5 (Görev 5): Kalori sekmesi: hiyerarşi, silme, aşım, iskelet
 
 **Files:**
 - Modify: `lib/ui/calories/meal_flow.dart`, `lib/ui/calories/calorie_summary.dart`, `lib/ui/calories/calories_screen.dart`
@@ -191,7 +191,7 @@
 - [ ] **Step 4:** `flutter test` → PASS.
 - [ ] **Step 5:** Commit `feat(calories): net hiyerarşi, kaydırarak silme, tek aşım rengi`.
 
-### Görev 6: Miktar ekranı
+### Task 6 (Görev 6): Miktar ekranı
 
 **Files:**
 - Modify: `lib/ui/calories/food_amount_screen.dart`
@@ -215,7 +215,7 @@
 - [ ] **Step 4:** `flutter test` → PASS.
 - [ ] **Step 5:** Commit `feat(calories): miktar ekranında büyük kalori ve hazır miktarlar`.
 
-### Görev 7: Okunabilirlik ve kontrast
+### Task 7 (Görev 7): Okunabilirlik ve kontrast
 
 **Files:**
 - Modify: `lib/ui/calories/*.dart` (etiket boyutları, saydamlıklar, metin ölçeği)
@@ -238,7 +238,7 @@
 - [ ] **Step 4:** `flutter test` → PASS; `flutter analyze` temiz.
 - [ ] **Step 5:** Commit `feat(calories): en az 12 pt ve 4 temada kontrast`.
 
-### Görev 8: Telefonda deneme (kullanıcıyla)
+### Task 8 (Görev 8): Telefonda deneme (kullanıcıyla)
 
 - [ ] APK: `flutter build apk --debug --dart-define-from-file=env.json`, `adb install -r build/app/outputs/flutter-apk/app-debug.apk`.
 - [ ] 4 temada: kahvaltıya 4 yemek tek pencerede ekle → Bitti → toplu geri al; aramada olmayan yemek → elle ekle; favori yıldızla + pencerede gör; kalemi kaydırarak sil + geri al; sistem yazı boyutunu büyüt → taşma yok.

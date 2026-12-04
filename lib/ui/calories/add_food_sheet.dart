@@ -14,6 +14,7 @@ import '../../domain/format.dart';
 import '../../domain/nutrition.dart';
 import '../components/dot_grid.dart';
 import 'food_category_icons.dart';
+import 'food_row.dart';
 import 'meal_flow.dart' show formatEntryAmount;
 
 /// Alttan açılan yemek ekleme penceresinin dönüş eylemi.
@@ -67,27 +68,6 @@ int _typicalMinutesForMeal(Meal meal) => switch (meal) {
   Meal.dinner => 19 * 60,
   Meal.snack => 16 * 60,
 };
-
-String _formatRecentAmount(RecentFood r) {
-  final n = formatAmount(r.amount);
-  return switch (r.unit) {
-    AmountUnit.g => '$n g',
-    AmountUnit.serving => '$n porsiyon',
-    AmountUnit.piece => '$n adet',
-  };
-}
-
-String _formatCategorySubtitle(FoodItem item) {
-  final hasServing = item.per100.defaultServingGrams > 0;
-  final calc = hasServing ? foodEntryCalc(item.per100, 1, AmountUnit.serving) : null;
-  if (calc is FoodCalcOk) {
-    final label = item.servingLabel.isNotEmpty
-        ? item.servingLabel
-        : '${formatAmount(calc.values.grams)} g';
-    return '$label · ${formatInt(calc.values.kcal)} kcal';
-  }
-  return '100 g · ${formatInt(item.per100.kcalPer100g)} kcal';
-}
 
 /// Öğüne yemek ekleme alt penceresi: saat, arama, dünkü öğünü tekrarla, açılır son yedikler,
 /// kategori ızgarası ve elle giriş.
@@ -243,10 +223,8 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
   }, 'Yemek eklenemedi. Tekrar dene.');
 
   Future<void> _quickAddFoodItem(FoodItem item) => _runQuickWrite((repo) async {
-    final hasServing = item.per100.defaultServingGrams > 0;
-    final unit = hasServing ? AmountUnit.serving : AmountUnit.g;
-    final amount = hasServing ? 1.0 : 100.0;
-    final calc = foodEntryCalc(item.per100, amount, unit);
+    final portion = defaultPortion(item);
+    final calc = foodEntryCalc(item.per100, portion.amount, portion.unit);
     final (grams, kcal, protein, carb, fat) = calc is FoodCalcOk
         ? (
             calc.values.grams,
@@ -268,8 +246,8 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
       loggedAt: _loggedAt,
       item: item,
       name: item.name,
-      amount: amount,
-      unit: unit,
+      amount: portion.amount,
+      unit: portion.unit,
       grams: grams,
       kcal: kcal,
       protein: protein,
@@ -306,11 +284,12 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
   }
 
   void _openFoodItemAmount(FoodItem item) {
+    final portion = defaultPortion(item);
     Navigator.of(context).pop(
       AddFoodOpenAmount(
         item: item,
-        amount: 100,
-        unit: AmountUnit.g,
+        amount: portion.amount,
+        unit: portion.unit,
         meal: widget.meal,
         date: _selectedDate,
         loggedAt: _loggedAt,
@@ -389,7 +368,12 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
             const SizedBox(height: 10),
             Expanded(
               child: query.isNotEmpty
-                  ? _SearchResultsBody(query: query, onSelect: _openFoodItemAmount)
+                  ? _SearchResultsBody(
+                      query: query,
+                      busy: _busy,
+                      onSelect: _openFoodItemAmount,
+                      onQuickAdd: _quickAddFoodItem,
+                    )
                   : _selectedCategory != null
                   ? _CategoryFoodsBody(
                       category: _selectedCategory!,
@@ -552,13 +536,15 @@ class _DefaultSheetBody extends ConsumerWidget {
               i < (showAllRecents ? recents!.length : math.min(recents!.length, 5));
               i++
             )
-              _FoodActionRow(
+              FoodRow(
                 rowKey: Key('recent-food-$i'),
                 addKey: Key('recent-add-$i'),
                 title: recents[i].name,
-                subtitle: '${_formatRecentAmount(recents[i])} · ${formatInt(recents[i].kcal)} kcal',
+                subtitle:
+                    '${portionLabel(recents[i].item, recents[i].amount, recents[i].unit)} · ${formatInt(recents[i].kcal)} kcal',
                 quickAddLabel: '${recents[i].name} hızlı ekle',
                 busy: busy,
+                justAdded: false,
                 onTap: () => onTapRecent(recents[i]),
                 onQuickAdd: () => onQuickAddRecent(recents[i]),
               ),
@@ -722,13 +708,14 @@ class _CategoryFoodsBody extends ConsumerWidget {
                   itemCount: itemsAsync.value!.length,
                   itemBuilder: (context, i) {
                     final item = itemsAsync.value![i];
-                    return _FoodActionRow(
+                    return FoodRow(
                       rowKey: Key('category-food-$i'),
                       addKey: Key('category-add-$i'),
                       title: item.name,
-                      subtitle: _formatCategorySubtitle(item),
+                      subtitle: defaultPortionSubtitle(item),
                       quickAddLabel: '${item.name} hızlı ekle',
                       busy: busy,
+                      justAdded: false,
                       onTap: () => onSelect(item),
                       onQuickAdd: () => onQuickAdd(item),
                     );
@@ -807,91 +794,18 @@ class _RepeatMealCard extends StatelessWidget {
   }
 }
 
-class _FoodActionRow extends StatelessWidget {
-  const _FoodActionRow({
-    required this.rowKey,
-    required this.addKey,
-    required this.title,
-    required this.subtitle,
-    required this.quickAddLabel,
+class _SearchResultsBody extends ConsumerWidget {
+  const _SearchResultsBody({
+    required this.query,
     required this.busy,
-    required this.onTap,
+    required this.onSelect,
     required this.onQuickAdd,
   });
 
-  final Key rowKey;
-  final Key addKey;
-  final String title;
-  final String subtitle;
-  final String quickAddLabel;
-  final bool busy;
-  final VoidCallback onTap;
-  final VoidCallback onQuickAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = mf(context);
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: t.border.withValues(alpha: 0.5))),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              key: rowKey,
-              onTap: busy ? null : onTap,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 52),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(color: t.text, fontSize: 14, fontWeight: FontWeight.w500),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(subtitle, style: TextStyle(color: t.textMuted, fontSize: 12)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Semantics(
-            button: true,
-            label: quickAddLabel,
-            excludeSemantics: true,
-            child: IconButton(
-              key: addKey,
-              onPressed: busy ? null : onQuickAdd,
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              padding: EdgeInsets.zero,
-              icon: Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: t.border),
-                ),
-                child: Icon(Icons.add, size: 18, color: t.text),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SearchResultsBody extends ConsumerWidget {
-  const _SearchResultsBody({required this.query, required this.onSelect});
-
   final String query;
+  final bool busy;
   final ValueChanged<FoodItem> onSelect;
+  final ValueChanged<FoodItem> onQuickAdd;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -917,31 +831,16 @@ class _SearchResultsBody extends ConsumerWidget {
       itemCount: items.length,
       itemBuilder: (context, i) {
         final item = items[i];
-        return InkWell(
-          key: Key('search-food-$i'),
+        return FoodRow(
+          rowKey: Key('search-food-$i'),
+          addKey: Key('search-add-$i'),
+          title: item.name,
+          subtitle: defaultPortionSubtitle(item),
+          quickAddLabel: '${item.name} hızlı ekle',
+          busy: busy,
+          justAdded: false,
           onTap: () => onSelect(item),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 52),
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: t.border.withValues(alpha: 0.5))),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  item.name,
-                  style: TextStyle(color: t.text, fontSize: 14, fontWeight: FontWeight.w500),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '100 g · ${formatInt(item.per100.kcalPer100g)} kcal',
-                  style: TextStyle(color: t.textMuted, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
+          onQuickAdd: () => onQuickAdd(item),
         );
       },
     );
