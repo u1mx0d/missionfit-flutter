@@ -412,7 +412,19 @@ Future<({_FakeFoodStore store, _FakeFoodRepository repo})> _pump(
                 initialLocation: '/kalori',
                 routes: [
                   StatefulShellRoute.indexedStack(
-                    builder: (_, _, shell) => shell,
+                    // Uygulamadaki kabuk gibi: yüzen alt bar sayfaların üstünde çizilir.
+                    builder: (_, _, shell) => Stack(
+                      children: [
+                        shell,
+                        const Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          height: 100,
+                          child: ColoredBox(key: Key('fake-pill-bar'), color: Colors.black),
+                        ),
+                      ],
+                    ),
                     branches: [
                       StatefulShellBranch(
                         routes: [
@@ -1160,6 +1172,21 @@ void main() {
     await t.tap(find.byKey(const Key('sheet-done')));
     await t.pumpAndSettle();
     expect(find.text('Kahvaltıya 1 yemek eklendi.'), findsOneWidget);
+  });
+
+  testWidgets('sheet bottom actions are not covered by the floating nav bar', (t) async {
+    await _pump(t, useRouter: true, categories: const {'f-chicken': 'meat'});
+
+    await t.tap(find.byKey(const Key('meal-add-breakfast')).hitTestable());
+    await t.pumpAndSettle();
+
+    // "Elle gir" bağlantısı alt barın altında kalmamalı.
+    expect(find.byKey(const Key('manual-food-link')).hitTestable(), findsOneWidget);
+
+    // Kategorideki son yemek de dokunulabilir olmalı.
+    await t.tap(find.byKey(const Key('food-category-meat')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('category-food-0')).hitTestable(), findsOneWidget);
   });
 
   testWidgets('manual entry returns to sheet with entry counted', (t) async {

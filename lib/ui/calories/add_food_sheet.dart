@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/food_providers.dart';
@@ -50,6 +49,9 @@ Future<AddFoodSession> showAddFoodSheet(BuildContext context, {required Meal mea
   final added = <LoggedFood>[];
   await showModalBottomSheet<void>(
     context: context,
+    // Kök navigatörde: kabuğun yüzen alt barı pencerenin üstünde kalıp alttaki
+    // "Elle gir"i ve listenin son satırını örtmesin.
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
@@ -365,12 +367,10 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
 
   Future<void> _pushAmount(FoodAmountArgs args) async {
     if (_busy) return;
-    final router = GoRouter.maybeOf(context);
-    final result = router != null
-        ? await router.push<FoodAmountResult>('/kalori/miktar', extra: args)
-        : await Navigator.of(context).push<FoodAmountResult>(
-            MaterialPageRoute<FoodAmountResult>(builder: (_) => FoodAmountScreen(args: args)),
-          );
+    // Pencere kök navigatörde; ekran da onun üstünde, aynı navigatörde açılır.
+    final result = await Navigator.of(context, rootNavigator: true).push<FoodAmountResult>(
+      MaterialPageRoute<FoodAmountResult>(builder: (_) => FoodAmountScreen(args: args)),
+    );
     if (!mounted) return;
     if (result is FoodAmountSaved && result.entry != null) {
       setState(() => widget.added.add(result.entry!));
@@ -379,12 +379,10 @@ class _AddFoodSheetState extends ConsumerState<_AddFoodSheet> {
 
   Future<void> _pushManual(ManualFoodArgs args) async {
     if (_busy) return;
-    final router = GoRouter.maybeOf(context);
-    final entry = router != null
-        ? await router.push<LoggedFood>('/kalori/elle', extra: args)
-        : await Navigator.of(context).push<LoggedFood>(
-            MaterialPageRoute<LoggedFood>(builder: (_) => ManualFoodScreen(args: args)),
-          );
+    final entry = await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<LoggedFood>(MaterialPageRoute<LoggedFood>(builder: (_) => ManualFoodScreen(args: args)));
     if (!mounted || entry == null) return;
     setState(() => widget.added.add(entry));
   }
@@ -1025,7 +1023,8 @@ class _SheetBottomBar extends StatelessWidget {
     final t = mf(context);
     final totalKcal = added.fold<double>(0, (s, e) => s + e.kcal);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      // Altta telefonun hareket çubuğu / gezinme alanı kadar boşluk.
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + MediaQuery.paddingOf(context).bottom),
       decoration: added.isEmpty
           ? null
           : BoxDecoration(

@@ -6,6 +6,8 @@ enum AvatarAction { gallery, camera, remove }
 Future<AvatarAction?> showAvatarSourceSheet(BuildContext context, {required bool canRemove}) =>
     showModalBottomSheet<AvatarAction>(
       context: context,
+      // Kök navigatörde: kabuğun yüzen alt barı pencereyi örtmesin.
+      useRootNavigator: true,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(

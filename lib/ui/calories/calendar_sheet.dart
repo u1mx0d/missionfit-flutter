@@ -42,6 +42,8 @@ LocalDate _shiftMonth(LocalDate monthStart, int delta) {
 Future<LocalDate?> showCalendarSheet(BuildContext context) {
   return showModalBottomSheet<LocalDate>(
     context: context,
+    // Kök navigatörde: kabuğun yüzen alt barı pencereyi örtmesin.
+    useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
