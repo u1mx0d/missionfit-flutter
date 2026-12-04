@@ -1,4 +1,4 @@
-# Aşama 4 · Görevler: tasarım (TASLAK 2, onay bekliyor)
+# Aşama 4 · Görevler: tasarım (onaylı)
 
 Tarih: 2026-12-04. Durum: **taslak**. Kullanıcı birkaç saat yokken Claude hazırladı. Aşağıdaki her karar
 **Claude'un önerisi**; "Senin kararın" bölümündeki sorular yanıtlanmadan plan yazılmaz.
@@ -39,9 +39,8 @@ Görsel taslaklar (5 ekran, Mono + Canlı): https://claude.ai/artifact/B14f9VCWW
 3. Durdur (geçmiş kalır) + Sil (geçmişiyle birlikte silinir).
 4. Seri **esnek**: gün, o günün planlı görevlerinin **en az %80'i** (yukarı yuvarlanır) bitince sayılır.
    Planlı görevi olmayan gün atlanır; bugün henüz eksikse seri bozulmaz (mevcut kural).
-   Not: 4 ve daha az görevde %80 = hepsi (ör. 4 × 0,8 = 3,2 → 4). **Claude'un önerisi:** "yukarı yuvarla"
-   yerine "en çok 1 görev eksik olabilir, 5+ görevde %80" — 3-4 görevlik günlerde de esneklik olsun.
-   Telefonda denerken karar verilir; varsayılan: Claude'un önerisi.
+   **Karar (kullanıcı onayladı):** 5+ görevde en az %80 (yukarı yuvarlanır); 2-4 görevde en çok 1 eksik;
+   1 görevde o görev.
 
 ## Senaryolar (dokunuş sayısı)
 
@@ -63,7 +62,7 @@ Görsel taslaklar (5 ekran, Mono + Canlı): https://claude.ai/artifact/B14f9VCWW
 | **B · A + otomatik tamamlanan görevler (Claude'un önerisi)** | A'ya ek olarak uygulamanın ölçebildiği görevler (antrenman yap, öğünleri kaydet, protein hedefi, tartıl) veriden kendiliğinden işaretlenir | "Mission" fikrine uyar; elle işaretleme azalır; veri yalan söylemez | Her ölçülebilir görev için kural yazmak gerekir (4 kural); hangisinin otomatik olduğu kullanıcıya açık gösterilmeli |
 | C · B + puan/XP | Görevler puan verir, Rank'a akar | Oyunlaştırma | Rank tasarımı (Aşama 6) yapılmadan puan vermek geri dönüşü zor bir karar; şimdi değil |
 
-Öneri **B**: A'nın her şeyi, artı 4 otomatik görev. C, Rank aşamasına kalır; veri modeli buna kapalı değil
+Öneri **B**: A'nın her şeyi, artı 3 otomatik görev (antrenman, öğün kaydı, protein). Not: "Haftalık tartıl" çıkarıldı; uygulamada kilo geçmişi yok, yalnızca profilde tek değer var. C, Rank aşamasına kalır; veri modeli buna kapalı değil
 (tamamlamalar zaten gün gün tutuluyor).
 
 ## Tasarım (öneri)
@@ -121,7 +120,6 @@ SAATSİZ
 | `workout-3x` / "Antrenman yap" | O gün bitmiş en az 1 antrenman oturumu |
 | `log-meals` | O gün en az 3 öğünde kayıt (kahvaltı/öğle/akşam) |
 | `protein-goal` | Günlük protein ≥ hedef |
-| `weigh-in` | O gün kilo kaydı var |
 
 Kural sonucu bir `task_completions` satırı olarak yazılır (senkron ve seri aynı yoldan çalışır); veri
 geri alınırsa (antrenman silinirse) tamamlama da kalkar. Kullanıcının elle eklediği görevler otomatik değildir.
@@ -189,8 +187,7 @@ Kontrol edilmeyenler: yatay ekran (uygulama dikey kilitli değilse plan aşamas�
 
 ## Açık kalan (plan öncesi onay)
 
-- Seri yuvarlama: Claude'un önerisi mi (en çok 1 eksik), düz %80 mi? Varsayılan Claude'un önerisi.
-- Görsel taslakların onayı (yukarıdaki bağlantı).
+- Yok. Tasarım ve görsel taslaklar onaylandı (2026-12-04).
 
 ## Eski sorular (yanıtlandı, yukarıda)
 
