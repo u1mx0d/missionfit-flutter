@@ -27,6 +27,8 @@ import 'package:missionfit/ui/training/training_routes.dart';
 
 import 'min_font.dart';
 
+import 'package:missionfit/domain/tasks.dart';
+
 const _bench = PlannedExercise(
   exerciseId: 'bench',
   tracking: 'weight_reps',
@@ -170,6 +172,19 @@ class _FakeAwake implements ScreenAwake {
 }
 
 class _FakeNotifications implements NotificationService {
+  @override
+  Future<void> scheduleTask(
+    PlannedNotification n, {
+    String? title,
+    required String body,
+    required String payload,
+    bool includeDoneAction = true,
+  }) async {}
+  @override
+  Future<void> cancelTask(String taskId, LocalDate localDate) async {}
+  @override
+  Future<void> cancelTasks() async {}
+
   final log = <String>[];
   @override
   Future<void> init() async {}

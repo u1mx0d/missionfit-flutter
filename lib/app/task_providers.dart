@@ -16,6 +16,7 @@ export '../data/tasks/task_queries.dart'
     show DefaultTaskOption, LocalDateRange, TaskItem, TaskQueries;
 export '../data/tasks/task_repository.dart' show TaskRepository;
 export '../domain/auto_tasks.dart' show AutoKind, AutoProgress, autoKindForSlug;
+export 'task_reminders.dart' show TaskReminders, taskRemindersProvider, taskRemindersSyncProvider;
 
 final taskQueriesProvider = Provider<TaskQueries>(
   (ref) => TaskQueries(ref.watch(databaseProvider)),

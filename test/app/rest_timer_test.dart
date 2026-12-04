@@ -16,6 +16,8 @@ import 'package:missionfit/data/db/database.dart';
 import 'package:missionfit/data/notifications/rest_actions.dart';
 import 'package:missionfit/data/sync/outbox.dart';
 import 'package:missionfit/domain/active_workout.dart';
+import 'package:missionfit/domain/dates.dart';
+import 'package:missionfit/domain/tasks.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 
@@ -74,6 +76,19 @@ class FakeNotifications implements NotificationService {
     log.add('cancel');
     cancels++;
   }
+
+  @override
+  Future<void> scheduleTask(
+    PlannedNotification n, {
+    String? title,
+    required String body,
+    required String payload,
+    bool includeDoneAction = true,
+  }) async {}
+  @override
+  Future<void> cancelTask(String taskId, LocalDate localDate) async {}
+  @override
+  Future<void> cancelTasks() async {}
 
   @override
   Future<String?> launchPayload() async => null;

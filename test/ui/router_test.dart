@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:missionfit/app/profile_controller.dart';
 import 'package:missionfit/app/providers.dart';
+import 'package:missionfit/app/task_reminders.dart';
 import 'package:missionfit/data/auth/auth_repository.dart';
 import 'package:missionfit/app/theme_controller.dart';
 import 'package:missionfit/app/today_provider.dart';
@@ -71,6 +72,7 @@ Future<(ProviderContainer, GoRouter)> _pump(
       startupProblemProvider.overrideWithValue(startupProblem),
       authRepositoryProvider.overrideWithValue(auth ?? _FakeAuthRepo()),
       sessionRetryProvider.overrideWithValue(retry ?? () async {}),
+      taskRemindersSyncProvider.overrideWith((ref) {}),
     ],
   );
   addTearDown(c.dispose);

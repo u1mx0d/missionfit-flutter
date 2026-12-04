@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:missionfit/app/auto_task_sync.dart';
 import 'package:missionfit/app/food_providers.dart';
 import 'package:missionfit/app/profile_controller.dart';
+import 'package:missionfit/app/task_reminders.dart';
 import 'package:missionfit/app/today_provider.dart';
 import 'package:missionfit/app/workout_providers.dart';
 import 'package:missionfit/domain/calories.dart';
@@ -115,6 +116,7 @@ Future<(ProviderContainer, GoRouter?)> _pump(
       foodQueriesProvider.overrideWithValue(queries),
       burnedKcalProvider.overrideWith((ref, date) => date == _todayDate ? burned : 0.0),
       autoTaskSyncProvider.overrideWith((ref) {}),
+      taskRemindersSyncProvider.overrideWith((ref) {}),
     ],
   );
   addTearDown(container.dispose);

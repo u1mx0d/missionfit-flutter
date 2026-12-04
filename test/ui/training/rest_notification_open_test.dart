@@ -9,6 +9,7 @@ import 'package:missionfit/app/profile_controller.dart';
 import 'package:missionfit/app/providers.dart';
 import 'package:missionfit/app/rest_timer.dart';
 import 'package:missionfit/app/screen_awake.dart';
+import 'package:missionfit/app/task_reminders.dart';
 import 'package:missionfit/app/theme_controller.dart';
 import 'package:missionfit/app/today_provider.dart';
 import 'package:missionfit/app/workout_providers.dart';
@@ -189,6 +190,7 @@ Future<(GoRouter, _FakeNotifications, _FakeRepo)> _open(
       workoutRepositoryProvider.overrideWithValue(repo),
       workoutQueriesProvider.overrideWithValue(_FakeQueries()),
       screenAwakeProvider.overrideWithValue(_Awake()),
+      taskRemindersSyncProvider.overrideWith((ref) {}),
     ],
   );
   addTearDown(c.dispose);

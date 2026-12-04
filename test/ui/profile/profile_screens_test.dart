@@ -22,6 +22,8 @@ import 'package:missionfit/app/session_controller.dart' show signOutFlushProvide
 import 'package:missionfit/ui/components/unsynced_sign_out.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:missionfit/domain/dates.dart';
+import 'package:missionfit/domain/tasks.dart';
 
 class _FakeAuth extends Fake implements AuthRepository {
   _FakeAuth({this.password = true});
@@ -62,6 +64,19 @@ class _FakeAccount implements AccountService {
 }
 
 class _FakeNotifications implements NotificationService {
+  @override
+  Future<void> scheduleTask(
+    PlannedNotification n, {
+    String? title,
+    required String body,
+    required String payload,
+    bool includeDoneAction = true,
+  }) async {}
+  @override
+  Future<void> cancelTask(String taskId, LocalDate localDate) async {}
+  @override
+  Future<void> cancelTasks() async {}
+
   int tests = 0;
   @override
   Future<void> init() async {}

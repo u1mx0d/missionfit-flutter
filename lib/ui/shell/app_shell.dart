@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/auto_task_sync.dart';
+import '../../app/task_reminders.dart';
 import '../components/dot_grid.dart';
 import '../components/pill_nav_bar.dart';
 
@@ -21,8 +22,9 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Uygulama açıkken otomatik görevler arka planda eşitlenir.
+    // Uygulama açıkken otomatik görevler ve görev hatırlatmaları arka planda eşitlenir.
     ref.listen(autoTaskSyncProvider, (_, _) {});
+    ref.listen(taskRemindersSyncProvider, (_, _) {});
     final mq = MediaQuery.of(context);
     // Ekranlar, yüzen çubuğun altında kalmasın diye alt boşluğu otomatik alır.
     final barSpace = pillNavHeight + pillNavInset * 2;

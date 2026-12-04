@@ -5,6 +5,9 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../domain/dates.dart';
+import '../../domain/tasks.dart';
+
 export 'package:flutter_local_notifications/flutter_local_notifications.dart' show Importance;
 
 enum PermissionState { granted, denied, unknown }
@@ -29,6 +32,21 @@ abstract interface class NotificationService {
   /// Geri sayımı ve bekleyen bitiş alarmını kaldırır.
   Future<void> cancelRest();
 
+  /// Görev bildirimi planlar (`taskChannelId` kanalında; [includeDoneAction] ise "Yaptım" eklenir).
+  Future<void> scheduleTask(
+    PlannedNotification n, {
+    String? title,
+    required String body,
+    required String payload,
+    bool includeDoneAction = true,
+  });
+
+  /// Belirli bir görev+gün bildirimini iptal eder.
+  Future<void> cancelTask(String taskId, LocalDate localDate);
+
+  /// Yalnızca görev bildirimlerini iptal eder; dinlenme bildirimine dokunmaz.
+  Future<void> cancelTasks();
+
   /// Uygulama bir bildirime dokunularak açıldıysa o bildirimin yükü; değilse null.
   Future<String?> launchPayload();
 
@@ -38,7 +56,20 @@ abstract interface class NotificationService {
 
 const taskChannelId = 'tasks';
 const taskChannelName = 'Görev hatırlatmaları';
+const taskActionDone = 'task_done';
+const taskNotificationIdMin = 100000;
 const testNotificationBody = 'MissionFit bildirimleri çalışıyor';
+
+/// Görev+gün anahtarından (`"<taskId>:<date>"`) süreçler arası kararlı ve
+/// deneme (`9001`) / dinlenme (`9100`) kimlikleriyle çakışmayan bildirim kimliği üretir.
+int taskNotificationId(String key) {
+  var hash = 0x811c9dc5;
+  for (var i = 0; i < key.length; i++) {
+    hash ^= key.codeUnitAt(i);
+    hash = (hash * 0x01000193) & 0x7fffffff;
+  }
+  return taskNotificationIdMin + (hash % (0x7fffffff - taskNotificationIdMin));
+}
 
 /// `android/app/src/main/res/drawable/ic_notification.png` (beyaz, şeffaf).
 const notificationSmallIcon = 'ic_notification';
@@ -111,6 +142,28 @@ class ScheduledAlert {
   final String? payload;
 }
 
+/// Tam zamanlı (izin yoksa yaklaşık zamanlı) planlanacak görev bildirimi.
+class ScheduledTask {
+  const ScheduledTask({
+    required this.id,
+    required this.channelId,
+    required this.channelName,
+    required this.title,
+    required this.body,
+    required this.at,
+    required this.payload,
+    this.actions = const [],
+  });
+  final int id;
+  final String channelId;
+  final String channelName;
+  final String title;
+  final String body;
+  final DateTime at;
+  final String payload;
+  final List<NotificationActionSpec> actions;
+}
+
 /// flutter_local_notifications eklentisinin ince sarmalayıcısı; testler bunu taklit eder.
 abstract interface class NotificationsPlatform {
   Future<void> initialize(String smallIcon);
@@ -138,6 +191,10 @@ abstract interface class NotificationsPlatform {
   });
   Future<void> showCountdown(CountdownNotification n);
   Future<void> scheduleExact(ScheduledAlert n);
+  Future<void> scheduleTask(ScheduledTask n);
+
+  /// Bekleyen (ve varsa görünen) bildirim kimliklerini döner.
+  Future<List<int>> pendingIds();
 
   /// Gösterilen bildirimi ve aynı kimlikle bekleyen alarmı iptal eder.
   Future<void> cancel(int id);
@@ -281,6 +338,28 @@ class PluginNotificationsPlatform implements NotificationsPlatform {
     actions: actions,
   );
 
+  List<AndroidNotificationAction> _toAndroidActions(List<NotificationActionSpec> actions) => [
+    for (final a in actions)
+      AndroidNotificationAction(
+        a.id,
+        a.label,
+        cancelNotification: a.cancelsNotification,
+        showsUserInterface: false,
+      ),
+  ];
+
+  Future<void> _zonedWithExactFallback(
+    Future<void> Function(AndroidScheduleMode mode) schedule,
+  ) async {
+    try {
+      await schedule(AndroidScheduleMode.exactAllowWhileIdle);
+    } on PlatformException catch (e) {
+      // Tam alarm izni geri alınmışsa birkaç dakika gecikebilen alarmla yine haber verilir.
+      if (e.code != 'exact_alarms_not_permitted') rethrow;
+      await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
+    }
+  }
+
   @override
   Future<void> showCountdown(CountdownNotification n) async {
     await _plugin.show(
@@ -297,23 +376,15 @@ class PluginNotificationsPlatform implements NotificationsPlatform {
           ongoing: true,
           when: n.endsAt.millisecondsSinceEpoch,
           timeoutAfter: n.timeoutAfter,
-          actions: [
-            for (final a in n.actions)
-              AndroidNotificationAction(
-                a.id,
-                a.label,
-                cancelNotification: a.cancelsNotification,
-                showsUserInterface: false,
-              ),
-          ],
+          actions: _toAndroidActions(n.actions),
         ),
       ),
     );
   }
 
   @override
-  Future<void> scheduleExact(ScheduledAlert n) async {
-    Future<void> schedule(AndroidScheduleMode mode) => _plugin.zonedSchedule(
+  Future<void> scheduleExact(ScheduledAlert n) => _zonedWithExactFallback(
+    (mode) => _plugin.zonedSchedule(
       id: n.id,
       title: n.title,
       body: n.body,
@@ -329,14 +400,44 @@ class PluginNotificationsPlatform implements NotificationsPlatform {
           timeoutAfter: const Duration(minutes: 1),
         ),
       ),
-    );
+    ),
+  );
+
+  @override
+  Future<void> scheduleTask(ScheduledTask n) => _zonedWithExactFallback(
+    (mode) => _plugin.zonedSchedule(
+      id: n.id,
+      title: n.title,
+      body: n.body,
+      scheduledDate: tz.TZDateTime.from(n.at, tz.UTC),
+      androidScheduleMode: mode,
+      payload: n.payload,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          n.channelId,
+          n.channelName,
+          icon: notificationSmallIcon,
+          importance: Importance.high,
+          priority: Priority.high,
+          autoCancel: true,
+          visibility: NotificationVisibility.public,
+          actions: n.actions.isEmpty ? null : _toAndroidActions(n.actions),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Future<List<int>> pendingIds() async {
+    final ids = <int>{for (final r in await _plugin.pendingNotificationRequests()) r.id};
     try {
-      await schedule(AndroidScheduleMode.exactAllowWhileIdle);
-    } on PlatformException catch (e) {
-      // Tam alarm izni geri alınmışsa birkaç dakika gecikebilen alarmla yine haber verilir.
-      if (e.code != 'exact_alarms_not_permitted') rethrow;
-      await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
+      for (final a in await _plugin.getActiveNotifications()) {
+        if (a.id != null) ids.add(a.id!);
+      }
+    } catch (_) {
+      // Eski Android sürümlerinde veya desteklemeyen platformlarda yalnızca bekleyenler alınır.
     }
+    return ids.toList();
   }
 
   @override
@@ -440,6 +541,42 @@ class LocalNotificationService implements NotificationService {
 
   @override
   Future<void> cancelRest() => _platform.cancel(restNotificationId);
+
+  @override
+  Future<void> scheduleTask(
+    PlannedNotification n, {
+    String? title,
+    required String body,
+    required String payload,
+    bool includeDoneAction = true,
+  }) => _platform.scheduleTask(
+    ScheduledTask(
+      id: taskNotificationId(n.id),
+      channelId: taskChannelId,
+      channelName: taskChannelName,
+      title: title ?? n.title,
+      body: body,
+      at: n.fireAt,
+      payload: payload,
+      actions: includeDoneAction
+          ? const [NotificationActionSpec(taskActionDone, 'Yaptım', cancelsNotification: true)]
+          : const [],
+    ),
+  );
+
+  @override
+  Future<void> cancelTask(String taskId, LocalDate localDate) =>
+      _platform.cancel(taskNotificationId('$taskId:$localDate'));
+
+  @override
+  Future<void> cancelTasks() async {
+    final ids = await _platform.pendingIds();
+    for (final id in ids) {
+      if (id >= taskNotificationIdMin) {
+        await _platform.cancel(id);
+      }
+    }
+  }
 
   @override
   Future<String?> launchPayload() => _platform.launchPayload();

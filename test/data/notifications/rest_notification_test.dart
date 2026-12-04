@@ -54,6 +54,10 @@ class FakePlatform implements NotificationsPlatform {
   @override
   Future<void> scheduleExact(ScheduledAlert n) async => alarms.add(n);
   @override
+  Future<void> scheduleTask(ScheduledTask n) async {}
+  @override
+  Future<List<int>> pendingIds() async => const [];
+  @override
   Future<void> cancel(int id) async => cancelled.add(id);
   @override
   Future<void> cancelAll() async => calls.add('cancelAll');
