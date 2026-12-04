@@ -1,6 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:missionfit/data/db/database.dart';
+import 'package:missionfit/data/db/database.dart' hide TaskCompletion;
 import 'package:missionfit/data/sync/outbox.dart';
 import 'package:missionfit/data/tasks/task_queries.dart';
 import 'package:missionfit/data/tasks/task_repository.dart';
@@ -253,6 +253,84 @@ void main() {
       await repo.setActive(taskId, active: true);
       final resumed = await db.select(db.tasks).getSingle();
       expect(resumed.isActive, isTrue);
+    });
+  });
+
+  group('restore', () {
+    test('restore recreates deleted task and completions and enqueues upserts', () async {
+      await db
+          .into(db.defaultTasks)
+          .insert(
+            DefaultTasksCompanion.insert(
+              id: 'dt-vit',
+              slug: 'vitamin',
+              titleTr: 'Vitamin al',
+              category: 'saglik',
+              createdAt: '2026-12-01T00:00:00Z',
+            ),
+          );
+
+      final taskId = await repo.create(
+        title: 'Vitamin al',
+        note: 'Kışın enerji',
+        time: '09:00',
+        repeat: const Weekly([1, 3, 5]),
+        startDate: '2026-12-01',
+        defaultTaskId: 'dt-vit',
+      );
+      await repo.setActive(taskId, active: false);
+      await repo.setCompleted(taskId, '2026-12-02', completed: true);
+      await repo.setCompleted(taskId, '2026-12-04', completed: true);
+
+      final item = TaskItem(
+        def: TaskDef(
+          id: taskId,
+          title: 'Vitamin al',
+          time: '09:00',
+          repeatRule: const Weekly([1, 3, 5]),
+          startDate: '2026-12-01',
+          isActive: false,
+        ),
+        note: 'Kışın enerji',
+        defaultSlug: 'vitamin',
+      );
+      final completions = [
+        TaskCompletion(taskId, '2026-12-02'),
+        TaskCompletion(taskId, '2026-12-04'),
+      ];
+
+      await repo.delete(taskId);
+      expect(await db.select(db.tasks).get(), isEmpty);
+      expect(await db.select(db.taskCompletions).get(), isEmpty);
+
+      now = DateTime.utc(2026, 12, 4, 10, 0);
+      await repo.restore(item, completions);
+
+      final restoredTask = await db.select(db.tasks).getSingle();
+      expect(restoredTask.id, taskId);
+      expect(restoredTask.userId, uid);
+      expect(restoredTask.title, 'Vitamin al');
+      expect(restoredTask.note, 'Kışın enerji');
+      expect(restoredTask.time, '09:00');
+      expect(restoredTask.repeatRule, '{"type":"weekly","days":[1,3,5]}');
+      expect(restoredTask.startDate, '2026-12-01');
+      expect(restoredTask.defaultTaskId, 'dt-vit');
+      expect(restoredTask.isActive, isFalse);
+
+      final restoredCompletions = await db.select(db.taskCompletions).get();
+      expect(restoredCompletions, hasLength(2));
+      expect(restoredCompletions.map((c) => c.localDate).toSet(), {'2026-12-02', '2026-12-04'});
+
+      final ops = await outbox.pending();
+      final byKey = {for (final op in ops) op.key: op};
+      final c1Id = TaskRepository.completionId(taskId, '2026-12-02');
+      final c2Id = TaskRepository.completionId(taskId, '2026-12-04');
+      expect(byKey['tasks:$taskId']?.type, 'tasks.upsert');
+      expect(byKey['tasks:$taskId']?.payload['title'], 'Vitamin al');
+      expect(byKey['tasks:$taskId']?.payload['is_active'], false);
+      expect(byKey['tasks:$taskId']?.payload['default_task_id'], 'dt-vit');
+      expect(byKey['task_completions:$c1Id']?.type, 'task_completions.upsert');
+      expect(byKey['task_completions:$c2Id']?.type, 'task_completions.upsert');
     });
   });
 }

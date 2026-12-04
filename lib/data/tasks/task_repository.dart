@@ -220,6 +220,65 @@ class TaskRepository {
     await _enqueue('tasks', id, 'delete', {'id': id});
   });
 
+  /// Silinen görevi ve tamamlamalarını aynı kimliklerle geri yazar; outbox'ta
+  /// `tasks.upsert` ve `task_completions.upsert` durumuna getirir.
+  Future<void> restore(TaskItem item, List<TaskCompletion> completions) =>
+      _db.transaction(() async {
+        final userId = _requireUserId;
+        final trimmedTitle = item.def.title.trim();
+        if (trimmedTitle.isEmpty) {
+          throw ArgumentError.value(item.def.title, 'title', 'Boş olamaz');
+        }
+        if (!isLocalDate(item.def.startDate)) {
+          throw ArgumentError.value(item.def.startDate, 'startDate', 'Geçersiz tarih');
+        }
+        final normalizedNote = _normalizeNote(item.note);
+        final normalizedTime = _normalizeTime(item.def.time);
+        final repeatJson = encodeRepeatRule(item.def.repeatRule);
+
+        String? defaultTaskId;
+        final slug = item.defaultSlug;
+        if (slug != null) {
+          final dt = await (_db.select(
+            _db.defaultTasks,
+          )..where((d) => d.slug.equals(slug))).getSingleOrNull();
+          defaultTaskId = dt?.id;
+        }
+
+        final nowIso = _iso(_clock());
+        final row = Task(
+          id: item.def.id,
+          userId: userId,
+          title: trimmedTitle,
+          note: normalizedNote,
+          time: normalizedTime,
+          repeatRule: repeatJson,
+          startDate: item.def.startDate,
+          defaultTaskId: defaultTaskId,
+          isActive: item.def.isActive,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        );
+        await _writeTask(row);
+
+        final seenDates = <LocalDate>{};
+        for (final c in completions) {
+          if (c.taskId != item.def.id || !isLocalDate(c.localDate) || !seenDates.add(c.localDate)) {
+            continue;
+          }
+          final cRow = d.TaskCompletion(
+            id: completionId(c.taskId, c.localDate),
+            userId: userId,
+            taskId: c.taskId,
+            localDate: c.localDate,
+            completedAt: nowIso,
+            updatedAt: nowIso,
+          );
+          await _db.into(_db.taskCompletions).insertOnConflictUpdate(cRow);
+          await _enqueue('task_completions', cRow.id, 'upsert', _completionPayload(cRow));
+        }
+      });
+
   /// Görevin [date] günündeki tamamlamasını ekler veya siler (idempotent, deterministik v5 kimlik).
   Future<void> setCompleted(String taskId, LocalDate date, {required bool completed}) =>
       _db.transaction(() async {
