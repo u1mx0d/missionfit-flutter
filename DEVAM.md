@@ -140,4 +140,5 @@ Modüller aynı kalıyor:
 ## 2026-12-04 (akşam): Aşama 4 Görevler tasarım taslağı
 - Kalori + Antrenman düzeltmeleri telefonda denendi, hepsi çalışıyor (kullanıcı).
 - Taslak: `docs/superpowers/specs/2026-12-04-asama-4-gorevler-design.md` (**onay bekliyor**). ui-ux-pro-max denetimi uygulandı. Öneri: Yaklaşım B (elle işaretlenen günlük liste + uygulamanın ölçtüğü 4 otomatik görev).
-- **Buradan devam:** taslaktaki "Senin kararın" 4 soru (amaç, sayaçlı görev, silinen görevin geçmişi, seri kuralı). Yanıtlardan sonra taslak güncellenir → onay → plan.
+- Kullanıcı 4 soruyu yanıtladı (amaç: harekete geçirme + bilinç; sayaç yok; Durdur+Sil; seri esnek). Taslak 2 yazıldı. Görsel taslaklar (5 ekran): https://claude.ai/artifact/B14f9VCWWPrZnpepzCUhQ3
+- **Buradan devam:** görsel taslak + taslak 2 onayı, seri yuvarlama kararı → plan (writing-plans).

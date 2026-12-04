@@ -1,4 +1,4 @@
-# Aşama 4 · Görevler: tasarım (TASLAK, onay bekliyor)
+# Aşama 4 · Görevler: tasarım (TASLAK 2, onay bekliyor)
 
 Tarih: 2026-12-04. Durum: **taslak**. Kullanıcı birkaç saat yokken Claude hazırladı. Aşağıdaki her karar
 **Claude'un önerisi**; "Senin kararın" bölümündeki sorular yanıtlanmadan plan yazılmaz.
@@ -20,12 +20,28 @@ Tarih: 2026-12-04. Durum: **taslak**. Kullanıcı birkaç saat yokken Claude haz
 - RN sürümü: bugünün listesi + işaret kutusu, seri ve haftalık oran kartları, izin uyarısı, önerilerden
   ekleme sayfası, düzenleme formu (ad, saat, tekrar).
 
-## Amaç (Claude'un okuması; doğrulanacak)
+## Amaç (kullanıcı, 2026-12-04)
 
-Uygulamanın adı MissionFit. Görevler, antrenman ve beslenme dışındaki sağlıklı alışkanlıkları her gün
-hatırlatıp tutarlılığı göstermeli; ileride Rank (Aşama 6) tutarlılığı buradan okuyacak.
-Başarı: sekmeyi açıp günün görevlerini 1 dokunuşla işaretlemek, bildirimin doğru saatte gelmesi, serinin
-motive etmesi.
+> "Görevler beni harekete geçirsin ve bilinç oluştursun."
+
+- **Harekete geçir:** sıradaki görev ve kalan süre en üstte; bildirimde "Yaptım"; seri esnek ama görünür
+  ("Seri için bugün 2 görev daha").
+- **Bilinç oluştur:** her görevin son 7 günü satırda görünür; otomatik görevler canlı ilerleme gösterir
+  (Protein 92 / 140 g); kullanıcı görevine kendi "neden"ini yazar ve bildirimde onu okur; günün/haftanın
+  sonunda en çok aksayan görev söylenir (suçlamadan).
+
+Görsel taslaklar (5 ekran, Mono + Canlı): https://claude.ai/artifact/B14f9VCWWPrZnpepzCUhQ3
+
+## Kullanıcının kararları (2026-12-04)
+
+1. Amaç: harekete geçirme + bilinç (yukarıda).
+2. Sayaçlı görev ("su 6/8") ilk sürümde **yok**.
+3. Durdur (geçmiş kalır) + Sil (geçmişiyle birlikte silinir).
+4. Seri **esnek**: gün, o günün planlı görevlerinin **en az %80'i** (yukarı yuvarlanır) bitince sayılır.
+   Planlı görevi olmayan gün atlanır; bugün henüz eksikse seri bozulmaz (mevcut kural).
+   Not: 4 ve daha az görevde %80 = hepsi (ör. 4 × 0,8 = 3,2 → 4). **Claude'un önerisi:** "yukarı yuvarla"
+   yerine "en çok 1 görev eksik olabilir, 5+ görevde %80" — 3-4 görevlik günlerde de esneklik olsun.
+   Telefonda denerken karar verilir; varsayılan: Claude'un önerisi.
 
 ## Senaryolar (dokunuş sayısı)
 
@@ -76,13 +92,25 @@ SAATSİZ
 - Otomatik görevlerde dokunmak işaretlemez; kısa açıklama gösterir ("Bugün bir antrenman bitirince kendiliğinden tamamlanır"). Elle işaretlemek isteyen için uzun basma menüsünde "Bugün elle tamamla".
 - Üst kart: bugünkü ilerleme noktaları + seri. Haftalık oran üst kartın altında küçük satır ("Bu hafta %78").
 - Tarih değiştirme yok (geçmiş gün düzenleme hedef dışı); seri geçmişi Profil/Rank'a kalır.
+- **Sıradaki kartı** (vurgu renginde): bitmemiş en yakın saatli görev + kalan süre ("2 sa 10 dk sonra").
+  Saatli görev kalmadıysa kart görünmez.
+- **Satırda 7 gün şeridi:** son 6 gün (dolu kare = yapıldı) + bugün (vurgu çerçeve / dolu). Ekran okuyucu
+  için satır etiketine "son 7 günde 5" eklenir; şerit `aria-hidden`.
+- **Otomatik görevde canlı ilerleme:** Protein "92 / 140 g" çubuğu, Öğünler "2 / 3 öğün". Antrenman ve
+  tartılma için çubuk yok (var/yok).
+- **Görevin nedeni:** `tasks.note` sütunu "Neden?" olarak kullanılır (şema değişmez); satırda değil,
+  bildirimde ve düzenleme penceresinde gösterilir.
+- **Bugün tamam anı:** üst kart bir kez vurgu rengine döner: "Bugün tamam." + seri + haftanın en çok
+  aksayan görevi ve ne zaman hatırlatılacağı. Azaltılmış harekette geçişsiz.
+- **Haftalık bakış** (alttaki "Bu hafta %78 · geçen hafta %64" satırından): görev başına 7 günde kaç kez,
+  en çok aksayan nötr renkle işaretli ("en çok aksayan"), kırmızı değil.
 
 ### Ekleme / düzenleme (alttan pencere, kök navigatörde)
 
 - Giriş noktaları: başlıktaki `+` (48 dp, tooltip "Görev ekle") ve boş durumdaki düğme. Yüzen (+) düğme
   **yok**: yüzen alt barla ikinci bir sabit alt öğe çakışırdı (Antrenman anti-hedefi).
 
-- Ad (zorunlu, en az 1 karakter), saat (isteğe bağlı; saat seçici), tekrar: `Her gün` (varsayılan) · `Belirli günler` (Pzt…Paz çipleri) · `Bir kez` (tarih).
+- Ad (zorunlu, en az 1 karakter), **Neden? (isteğe bağlı, `note`)**, saat (isteğe bağlı; saat seçici), tekrar: `Her gün` (varsayılan) · `Belirli günler` (Pzt…Paz çipleri) · `Bir kez` (tarih).
 - Öneriler pencerenin üstünde yatay çipler; dokununca ad/saat/tekrar dolar.
 - Düzenlemede: Durdur/Devam ettir, Sil (onaylı; geçmiş tamamlamalar silinmez, istatistikten çıkar — **Senin kararın 3**).
 
@@ -100,7 +128,8 @@ geri alınırsa (antrenman silinirse) tamamlama da kalkar. Kullanıcının elle 
 
 ### Bildirimler
 
-- Saatli her görev için saatten `task_lead_minutes` (10) dakika önce bildirim: "09:00 · Vitamin al".
+- Saatli her görev için saatten `task_lead_minutes` (10) dakika önce bildirim: "09:00 · Vitamin al",
+  gövdede kullanıcının nedeni ve durum: "“Kışın enerjim düşmesin.” Serin 6 gün, bugün 2/6." 
   Eylem düğmesi: **Yaptım** (uygulamayı açmadan tamamlar). Otomatik görevlerde düğme yok.
 - Plan her uygulama açılışında ve görev değişince yeniden kurulur (`notificationPlan`, 7 gün / 60 bildirim sınırı).
 - Bildirim izni yoksa sekmede tek satırlık uyarı + "İzin ver".
@@ -158,7 +187,12 @@ Kontrol edilmeyenler: yatay ekran (uygulama dikey kilitli değilse plan aşamas�
 - Pencereler kök navigatörde (yüzen bar dersi); yüzen ekleme düğmesi yok.
 - Gece yarısı: sekme açıkken gün değişirse liste yeni güne geçer (mevcut `todayProvider`).
 
-## Senin kararın (plan bundan sonra)
+## Açık kalan (plan öncesi onay)
+
+- Seri yuvarlama: Claude'un önerisi mi (en çok 1 eksik), düz %80 mi? Varsayılan Claude'un önerisi.
+- Görsel taslakların onayı (yukarıdaki bağlantı).
+
+## Eski sorular (yanıtlandı, yukarıda)
 
 1. **Görevler senin için en çok ne işe yarasın?** (Claude'un okuması: antrenman/beslenme dışı alışkanlıkları
    hatırlatıp seriyi göstermek.) Bu, otomatik görevlerin (B) ne kadar önemli olduğunu belirler.
