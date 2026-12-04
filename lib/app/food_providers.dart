@@ -10,7 +10,8 @@ import 'providers.dart';
 import 'today_provider.dart';
 
 // UI katmanı veri katmanını içe aktaramaz; sorgu ve depo modelleri buradan açılır.
-export '../data/food/food_queries.dart' show FoodItem, FoodQueries, LoggedFood, RecentFood;
+export '../data/food/food_queries.dart'
+    show FoodItem, FoodQueries, LoggedFood, Portion, RecentFood, defaultPortion;
 export '../data/food/food_repository.dart' show FoodRepository;
 
 final foodQueriesProvider = Provider<FoodQueries>(
@@ -78,6 +79,26 @@ final recentFoodsProvider = FutureProvider<List<RecentFood>>((ref) {
   final userId = ref.watch(signedInUserIdProvider);
   if (userId == null) return const [];
   return ref.watch(foodQueriesProvider).recents(userId);
+});
+
+String? _favoriteKey(FoodItem? item) {
+  if (item == null) return null;
+  if (item.foodId != null) return item.foodId;
+  if (item.customFoodId != null) return 'c:${item.customFoodId}';
+  return null;
+}
+
+/// Kullanıcının favori yemekleri (ad sırasıyla). `setFavorite` sonrasında yenilenir.
+final favoriteFoodsProvider = FutureProvider<List<RecentFood>>((ref) {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return const [];
+  return ref.watch(foodQueriesProvider).favorites(userId);
+});
+
+/// Yemeğin kullanıcının favorilerinde olup olmadığı (`key`: `foodId ?? 'c:$customFoodId'`).
+final isFavoriteProvider = FutureProvider.autoDispose.family<bool, String>((ref, key) async {
+  final favorites = await ref.watch(favoriteFoodsProvider.future);
+  return favorites.any((r) => _favoriteKey(r.item) == key);
 });
 
 /// Katalog ve kişisel yemeklerde Türkçe karakter duyarsız arama.

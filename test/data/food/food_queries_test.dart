@@ -407,4 +407,186 @@ void main() {
       expect(await q.byCategory(uid, 'soup'), isEmpty);
     });
   });
+
+  Future<void> seedFavorite(
+    String id, {
+    String userId = uid,
+    String? foodId,
+    String? customFoodId,
+    String createdAt = ts,
+  }) => db
+      .into(db.favoriteFoods)
+      .insert(
+        FavoriteFoodsCompanion.insert(
+          id: id,
+          userId: userId,
+          foodId: Value(foodId),
+          customFoodId: Value(customFoodId),
+          createdAt: createdAt,
+          updatedAt: createdAt,
+        ),
+      );
+
+  group('favorites', () {
+    test('favorites returns last logged amount', () async {
+      await seedCatalog(
+        'f1',
+        'Tavuk Göğsü',
+        kcal: 165,
+        servingGrams: 150,
+        servingLabel: '1 porsiyon (150 g)',
+      );
+      await seedCatalog(
+        'f2',
+        'Mercimek Çorbası',
+        kcal: 60,
+        servingGrams: 250,
+        servingLabel: '1 kase (250 g)',
+      );
+      await seedCatalog('f3', 'Yulaf', kcal: 389, servingGrams: 0, servingLabel: '');
+
+      // f1 için iki kayıt: son kayıt 80 g.
+      await seedEntry(
+        'e1',
+        '2026-11-20',
+        Meal.lunch,
+        'Tavuk Göğsü',
+        foodId: 'f1',
+        amount: 1,
+        unit: AmountUnit.serving,
+        grams: 150,
+        kcal: 247.5,
+        loggedAt: '2026-11-20T12:00:00Z',
+      );
+      await seedEntry(
+        'e2',
+        '2026-11-27',
+        Meal.dinner,
+        'Tavuk Göğsü',
+        foodId: 'f1',
+        amount: 80,
+        unit: AmountUnit.g,
+        grams: 80,
+        kcal: 132,
+        loggedAt: '2026-11-27T19:00:00Z',
+      );
+
+      await seedFavorite('fav1', foodId: 'f1', createdAt: '2026-11-25T10:00:00Z');
+      await seedFavorite('fav2', foodId: 'f2', createdAt: '2026-11-25T11:00:00Z');
+      await seedFavorite('fav3', foodId: 'f3', createdAt: '2026-11-25T12:00:00Z');
+
+      final list = await q.favorites(uid);
+      expect(list.map((e) => e.name), ['Mercimek Çorbası', 'Tavuk Göğsü', 'Yulaf']);
+
+      // Kaydı olmayan porsiyonlu favori -> (1, serving) + defaultPortion kalorisi.
+      expect(list[0].item?.foodId, 'f2');
+      expect(list[0].amount, 1);
+      expect(list[0].unit, AmountUnit.serving);
+      expect(list[0].kcal, 150);
+      expect(list[0].lastAt, DateTime.utc(2026, 11, 25, 11));
+
+      // 80 g kaydı olan favori -> son kaydın miktarı ve tarihi.
+      expect(list[1].item?.foodId, 'f1');
+      expect(list[1].amount, 80);
+      expect(list[1].unit, AmountUnit.g);
+      expect(list[1].kcal, 132);
+      expect(list[1].lastAt, DateTime.utc(2026, 11, 27, 19));
+
+      // Kaydı ve porsiyonu olmayan favori -> (100, g).
+      expect(list[2].item?.foodId, 'f3');
+      expect(list[2].amount, 100);
+      expect(list[2].unit, AmountUnit.g);
+      expect(list[2].kcal, 389);
+      expect(list[2].lastAt, DateTime.utc(2026, 11, 25, 12));
+    });
+
+    test('favorites works for custom foods', () async {
+      await seedCustom(
+        'c1',
+        'Ev Köftesi',
+        kcal: 250,
+        servingGrams: 120,
+        servingLabel: '1 porsiyon (120 g)',
+      );
+      await seedCustom('c2', 'Özel Salata', kcal: 80, servingGrams: 200, servingLabel: '1 kase');
+      await seedCustom('c_other', 'Başkasının Yemeği', userId: 'u2');
+
+      await seedEntry(
+        'ec1',
+        '2026-11-26',
+        Meal.lunch,
+        'Ev Köftesi',
+        customFoodId: 'c1',
+        amount: 2,
+        unit: AmountUnit.serving,
+        grams: 240,
+        kcal: 600,
+        loggedAt: '2026-11-26T13:00:00Z',
+      );
+
+      await seedFavorite('fav_c1', customFoodId: 'c1', createdAt: '2026-11-25T09:00:00Z');
+      await seedFavorite('fav_c2', customFoodId: 'c2', createdAt: '2026-11-25T09:30:00Z');
+      await seedFavorite('fav_u2', userId: 'u2', customFoodId: 'c_other');
+
+      final list = await q.favorites(uid);
+      expect(list.map((e) => e.name), ['Ev Köftesi', 'Özel Salata']);
+      expect(list[0].item?.customFoodId, 'c1');
+      expect(list[0].amount, 2);
+      expect(list[0].unit, AmountUnit.serving);
+      expect(list[0].kcal, 600);
+      expect(list[0].lastAt, DateTime.utc(2026, 11, 26, 13));
+
+      expect(list[1].item?.customFoodId, 'c2');
+      expect(list[1].amount, 1);
+      expect(list[1].unit, AmountUnit.serving);
+      expect(list[1].kcal, 160);
+      expect(list[1].lastAt, DateTime.utc(2026, 11, 25, 9, 30));
+    });
+
+    test('favorites sorts by Turkish name and isFavorite checks user scope', () async {
+      await seedCatalog('f_s', 'Süt');
+      await seedCatalog('f_sh', 'Şeftali');
+      await seedCatalog('f_c', 'Çilek');
+      await seedCustom('c_i', 'İncir');
+
+      await seedFavorite('fav_s', foodId: 'f_s');
+      await seedFavorite('fav_sh', foodId: 'f_sh');
+      await seedFavorite('fav_c', foodId: 'f_c');
+      await seedFavorite('fav_other', userId: 'u2', customFoodId: 'c_i');
+
+      final list = await q.favorites(uid);
+      expect(list.map((e) => e.name), ['Çilek', 'Şeftali', 'Süt']);
+
+      const sutItem = FoodItem(
+        foodId: 'f_s',
+        name: 'Süt',
+        per100: FoodNutrients(
+          kcalPer100g: 165,
+          proteinPer100g: 31,
+          carbPer100g: 0,
+          fatPer100g: 3.6,
+          defaultServingGrams: 150,
+        ),
+        servingGrams: 150,
+        servingLabel: '1 porsiyon (150 g)',
+      );
+      const incirItem = FoodItem(
+        customFoodId: 'c_i',
+        name: 'İncir',
+        per100: FoodNutrients(
+          kcalPer100g: 200,
+          proteinPer100g: 10,
+          carbPer100g: 20,
+          fatPer100g: 8,
+          defaultServingGrams: 100,
+        ),
+        servingGrams: 100,
+        servingLabel: '100 g',
+      );
+
+      expect(await q.isFavorite(uid, sutItem), isTrue);
+      expect(await q.isFavorite(uid, incirItem), isFalse);
+      expect(await q.isFavorite('u2', incirItem), isTrue);
+    });
+  });
 }

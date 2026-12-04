@@ -93,6 +93,13 @@ class FoodRepository {
     'serving_label': r.servingLabel,
   };
 
+  Map<String, Object?> _favoritePayload(FavoriteFood r) => {
+    'id': r.id,
+    'user_id': r.userId,
+    'food_id': r.foodId,
+    'custom_food_id': r.customFoodId,
+  };
+
   Future<void> _writeEntry(FoodEntry row) async {
     await _db.into(_db.foodEntries).insertOnConflictUpdate(row);
     await _enqueue('food_entries', row.id, 'upsert', _entryPayload(row));
@@ -493,4 +500,49 @@ class FoodRepository {
       );
     });
   }
+
+  /// Yemeği favorilere ekler veya favorilerden çıkarır (`favorite_foods` + outbox).
+  /// Zaten istenen durumdaysa hiçbir şey yapmaz.
+  Future<void> setFavorite(FoodItem item, {required bool favorite}) => _db.transaction(() async {
+    final userId = _requireUserId;
+    final foodId = item.foodId;
+    final customFoodId = item.customFoodId;
+    if ((foodId == null) == (customFoodId == null)) {
+      throw ArgumentError('Favori için foodId veya customFoodId tek başına dolu olmalı');
+    }
+
+    final existing =
+        await (_db.select(_db.favoriteFoods)
+              ..where((t) {
+                final byUser = t.userId.equals(userId);
+                if (foodId != null) return byUser & t.foodId.equals(foodId);
+                return byUser & t.customFoodId.equals(customFoodId!);
+              })
+              ..limit(1))
+            .getSingleOrNull();
+
+    if (favorite) {
+      if (existing != null) return;
+      final nowIso = _iso(_clock());
+      final favId = const Uuid().v5(
+        Namespace.url.value,
+        'missionfit:fav:$userId:${foodId ?? 'c:$customFoodId'}',
+      );
+      final row = FavoriteFood(
+        id: favId,
+        userId: userId,
+        foodId: foodId,
+        customFoodId: customFoodId,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      );
+      await _db.into(_db.favoriteFoods).insertOnConflictUpdate(row);
+      await _enqueue('favorite_foods', row.id, 'upsert', _favoritePayload(row));
+      return;
+    }
+
+    if (existing == null) return;
+    await (_db.delete(_db.favoriteFoods)..where((t) => t.id.equals(existing.id))).go();
+    await _enqueue('favorite_foods', existing.id, 'delete', {'id': existing.id});
+  });
 }

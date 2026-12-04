@@ -6,6 +6,7 @@ import 'package:missionfit/data/food/food_repository.dart';
 import 'package:missionfit/data/sync/outbox.dart';
 import 'package:missionfit/domain/food.dart';
 import 'package:missionfit/domain/nutrition.dart';
+import 'package:uuid/uuid.dart';
 
 const uid = '00000000-0000-0000-0000-000000000001';
 
@@ -383,6 +384,140 @@ void main() {
       expect(boundary, isNotNull);
       expect(boundary!.per100.kcalPer100g, 950);
       expect(boundary.per100.fatPer100g, 100);
+    });
+  });
+
+  group('setFavorite', () {
+    const customItem = FoodItem(
+      customFoodId: 'c-granola',
+      name: 'Ev Granola',
+      per100: FoodNutrients(
+        kcalPer100g: 440,
+        proteinPer100g: 10,
+        carbPer100g: 60,
+        fatPer100g: 16,
+        defaultServingGrams: 50,
+      ),
+      servingGrams: 50,
+      servingLabel: '50 g',
+    );
+
+    test('setFavorite true inserts row and enqueues upsert', () async {
+      final chicken = await seedCatalogChicken();
+
+      await repo.setFavorite(chicken, favorite: true);
+
+      final expectedId = const Uuid().v5(Namespace.url.value, 'missionfit:fav:$uid:f-chicken');
+      final row = await db.select(db.favoriteFoods).getSingle();
+      expect(row.id, expectedId);
+      expect(row.userId, uid);
+      expect(row.foodId, 'f-chicken');
+      expect(row.customFoodId, isNull);
+      expect(row.createdAt, '2026-11-28T12:30:00.000Z');
+      expect(row.updatedAt, '2026-11-28T12:30:00.000Z');
+
+      final ops = await outbox.pending();
+      expect(ops, hasLength(1));
+      expect(ops.single.type, 'favorite_foods.upsert');
+      expect(ops.single.key, 'favorite_foods:$expectedId');
+      expect(ops.single.payload, {
+        'id': expectedId,
+        'user_id': uid,
+        'food_id': 'f-chicken',
+        'custom_food_id': null,
+      });
+    });
+
+    test('setFavorite false deletes row and enqueues delete', () async {
+      final chicken = await seedCatalogChicken();
+      await repo.setFavorite(chicken, favorite: true);
+      final existing = await db.select(db.favoriteFoods).getSingle();
+
+      await repo.setFavorite(chicken, favorite: false);
+
+      expect(await db.select(db.favoriteFoods).get(), isEmpty);
+      final ops = await outbox.pending();
+      expect(ops, hasLength(1));
+      expect(ops.single.type, 'favorite_foods.delete');
+      expect(ops.single.key, 'favorite_foods:${existing.id}');
+      expect(ops.single.payload, {'id': existing.id});
+    });
+
+    test('setFavorite true twice keeps one row', () async {
+      final chicken = await seedCatalogChicken();
+
+      await repo.setFavorite(chicken, favorite: true);
+      await repo.setFavorite(chicken, favorite: true);
+
+      final rows = await db.select(db.favoriteFoods).get();
+      expect(rows, hasLength(1));
+
+      final ops = await outbox.pending();
+      expect(ops, hasLength(1));
+      expect(ops.single.type, 'favorite_foods.upsert');
+      expect(ops.single.key, 'favorite_foods:${rows.single.id}');
+    });
+
+    test('setFavorite false when not favorite does nothing', () async {
+      final chicken = await seedCatalogChicken();
+
+      await repo.setFavorite(chicken, favorite: false);
+
+      expect(await db.select(db.favoriteFoods).get(), isEmpty);
+      expect(await outbox.pending(), isEmpty);
+    });
+
+    test('favorite id is deterministic', () async {
+      final db1 = AppDatabase.forTesting(NativeDatabase.memory());
+      final db2 = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db1.close);
+      addTearDown(db2.close);
+
+      final repo1 = FoodRepository(
+        db1,
+        OutboxRepository(db1),
+        userId: uid,
+        clock: () => now,
+        newId: () => 'random-a',
+      );
+      final repo2 = FoodRepository(
+        db2,
+        OutboxRepository(db2),
+        userId: uid,
+        clock: () => now.add(const Duration(hours: 3)),
+        newId: () => 'random-b',
+      );
+
+      const chicken = FoodItem(
+        foodId: 'f-chicken',
+        name: 'Tavuk Göğsü',
+        per100: FoodNutrients(
+          kcalPer100g: 165,
+          proteinPer100g: 31,
+          carbPer100g: 0,
+          fatPer100g: 3.6,
+          defaultServingGrams: 150,
+        ),
+        servingGrams: 150,
+        servingLabel: '1 porsiyon (150 g)',
+      );
+
+      await repo1.setFavorite(chicken, favorite: true);
+      await repo2.setFavorite(chicken, favorite: true);
+      await repo1.setFavorite(customItem, favorite: true);
+      await repo2.setFavorite(customItem, favorite: true);
+
+      final rows1 = await db1.select(db1.favoriteFoods).get();
+      final rows2 = await db2.select(db2.favoriteFoods).get();
+      final id1 = rows1.singleWhere((r) => r.foodId == 'f-chicken').id;
+      final id2 = rows2.singleWhere((r) => r.foodId == 'f-chicken').id;
+      expect(id1, id2);
+      expect(id1, const Uuid().v5(Namespace.url.value, 'missionfit:fav:$uid:f-chicken'));
+
+      final cid1 = rows1.singleWhere((r) => r.customFoodId == 'c-granola').id;
+      final cid2 = rows2.singleWhere((r) => r.customFoodId == 'c-granola').id;
+      expect(cid1, cid2);
+      expect(cid1, const Uuid().v5(Namespace.url.value, 'missionfit:fav:$uid:c:c-granola'));
     });
   });
 }

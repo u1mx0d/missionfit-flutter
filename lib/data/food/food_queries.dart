@@ -34,6 +34,14 @@ class FoodItem {
   final String servingLabel;
 }
 
+/// Bir yemek satırı ya da varsayılan seçim için miktar + birim ikilisi.
+typedef Portion = ({double amount, AmountUnit unit});
+
+/// Yemeğin varsayılan miktarı: porsiyon gramı tanımlıysa 1 porsiyon, yoksa 100 g.
+Portion defaultPortion(FoodItem item) => item.per100.defaultServingGrams > 0
+    ? (amount: 1.0, unit: AmountUnit.serving)
+    : (amount: 100.0, unit: AmountUnit.g);
+
 /// Günlüğe eklenmiş tek yemek kaydı (`food_entries`).
 class LoggedFood {
   const LoggedFood({
@@ -394,5 +402,122 @@ class FoodQueries {
     final customs = [for (final c in customRows) _fromCustom(c)]..sort(byName);
     final foods = [for (final f in catalogRows) _fromCatalog(f)]..sort(byName);
     return [...customs, ...foods];
+  }
+
+  /// Kullanıcının favori yemeklerini Türkçe ad sırasıyla döner.
+  ///
+  /// Miktar ve kalori için yemeğin son kaydı varsa onun değerini, yoksa [defaultPortion]
+  /// hesabını kullanır; `lastAt` son kayıt zamanı ya da favori eklenme (`created_at`) zamanıdır.
+  Future<List<RecentFood>> favorites(String userId) async {
+    final favRows = await (_db.select(
+      _db.favoriteFoods,
+    )..where((r) => r.userId.equals(userId))).get();
+    if (favRows.isEmpty) return const [];
+
+    final foodIds = {for (final f in favRows) ?f.foodId};
+    final customIds = {for (final f in favRows) ?f.customFoodId};
+    if (foodIds.isEmpty && customIds.isEmpty) return const [];
+
+    final foods = foodIds.isEmpty
+        ? const <String, FoodItem>{}
+        : {
+            for (final f in await (_db.select(_db.foods)..where((t) => t.id.isIn(foodIds))).get())
+              f.id: _fromCatalog(f),
+          };
+    final customRows = customIds.isEmpty
+        ? const <CustomFood>[]
+        : await (_db.select(_db.customFoods)..where((t) => t.id.isIn(customIds))).get();
+    final customs = {for (final c in customRows) c.id: _fromCustom(c)};
+
+    final entryRows =
+        await (_db.select(_db.foodEntries)..where((r) {
+              final byUser = r.userId.equals(userId);
+              if (foodIds.isNotEmpty && customIds.isNotEmpty) {
+                return byUser & (r.foodId.isIn(foodIds) | r.customFoodId.isIn(customIds));
+              }
+              if (foodIds.isNotEmpty) return byUser & r.foodId.isIn(foodIds);
+              return byUser & r.customFoodId.isIn(customIds);
+            }))
+            .get();
+
+    // Son kaydı seçerken `recents` ile aynı zaman + bağ kırma sırasını uygula.
+    final sortedEntries = [for (final r in entryRows) (row: r, at: _utc(r.loggedAt))]
+      ..sort((a, b) {
+        final byAt = b.at.compareTo(a.at);
+        if (byAt != 0) return byAt;
+        final byCreated = b.row.createdAt.compareTo(a.row.createdAt);
+        if (byCreated != 0) return byCreated;
+        return b.row.id.compareTo(a.row.id);
+      });
+
+    final latestByKey = <String, ({FoodEntry row, DateTime at})>{};
+    for (final e in sortedEntries) {
+      latestByKey.putIfAbsent(_recentKey(e.row), () => e);
+    }
+
+    final seenKeys = <String>{};
+    final result = <RecentFood>[];
+    for (final fav in favRows) {
+      final String? key;
+      final FoodItem? item;
+      if (fav.foodId != null) {
+        key = 'food:${fav.foodId}';
+        item = foods[fav.foodId!];
+      } else if (fav.customFoodId != null) {
+        key = 'custom:${fav.customFoodId}';
+        item = customs[fav.customFoodId!];
+      } else {
+        continue;
+      }
+      if (item == null || !seenKeys.add(key)) continue;
+
+      final latest = latestByKey[key];
+      if (latest != null) {
+        result.add(
+          RecentFood(
+            item: item,
+            name: item.name,
+            amount: latest.row.amount,
+            unit: _unit(latest.row.unit),
+            kcal: latest.row.kcal,
+            lastAt: latest.at,
+          ),
+        );
+      } else {
+        final portion = defaultPortion(item);
+        final calc = foodEntryCalc(item.per100, portion.amount, portion.unit);
+        final kcal = calc is FoodCalcOk ? calc.values.kcal : item.per100.kcalPer100g;
+        result.add(
+          RecentFood(
+            item: item,
+            name: item.name,
+            amount: portion.amount,
+            unit: portion.unit,
+            kcal: kcal,
+            lastAt: _utc(fav.createdAt),
+          ),
+        );
+      }
+    }
+
+    result.sort((a, b) => turkishKey(a.name).compareTo(turkishKey(b.name)));
+    return result;
+  }
+
+  /// Yemeğin kullanıcının favorilerinde olup olmadığını döner.
+  Future<bool> isFavorite(String userId, FoodItem item) async {
+    final foodId = item.foodId;
+    final customFoodId = item.customFoodId;
+    if ((foodId == null) == (customFoodId == null)) return false;
+    final row =
+        await (_db.select(_db.favoriteFoods)
+              ..where((t) {
+                final byUser = t.userId.equals(userId);
+                if (foodId != null) return byUser & t.foodId.equals(foodId);
+                return byUser & t.customFoodId.equals(customFoodId!);
+              })
+              ..limit(1))
+            .getSingleOrNull();
+    return row != null;
   }
 }

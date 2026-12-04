@@ -5,13 +5,7 @@ import '../../domain/food.dart';
 import '../../domain/format.dart';
 import '../components/dot_grid.dart';
 
-/// Bir yemek satırı ya da varsayılan seçim için miktar + birim ikilisi.
-typedef Portion = ({double amount, AmountUnit unit});
-
-/// Yemeğin varsayılan miktarı: porsiyon gramı tanımlıysa 1 porsiyon, yoksa 100 g.
-Portion defaultPortion(FoodItem item) => item.per100.defaultServingGrams > 0
-    ? (amount: 1.0, unit: AmountUnit.serving)
-    : (amount: 100.0, unit: AmountUnit.g);
+export '../../app/food_providers.dart' show Portion, defaultPortion;
 
 /// Miktar ve birimi Türkçe etikete çevirir; tek porsiyonda katalog etiketini yeğler.
 String portionLabel(FoodItem? item, double amount, AmountUnit unit) {
