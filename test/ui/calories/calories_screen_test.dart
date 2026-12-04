@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,14 +20,34 @@ import 'package:missionfit/ui/theme/tokens.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 
 class _FakeFoodQueries extends Fake implements FoodQueries {
-  _FakeFoodQueries({this.foodsByDate = const {}, this.kcalByDate = const {}});
+  _FakeFoodQueries({
+    Map<LocalDate, List<LoggedFood>> foodsByDate = const {},
+    this.kcalByDate = const {},
+    this.pendingDayStream = false,
+  }) : foodsByDate = {for (final e in foodsByDate.entries) e.key: List.of(e.value)};
 
   final Map<LocalDate, List<LoggedFood>> foodsByDate;
   final Map<LocalDate, double> kcalByDate;
+  final bool pendingDayStream;
+  final StreamController<void> _changes = StreamController<void>.broadcast();
+
+  void notify() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  void dispose() => _changes.close();
 
   @override
-  Stream<List<LoggedFood>> watchDay(String userId, LocalDate date) =>
-      Stream.value(foodsByDate[date] ?? const []);
+  Stream<List<LoggedFood>> watchDay(String userId, LocalDate date) async* {
+    if (pendingDayStream) {
+      await Completer<void>().future;
+      return;
+    }
+    yield List.of(foodsByDate[date] ?? const []);
+    await for (final _ in _changes.stream) {
+      yield List.of(foodsByDate[date] ?? const []);
+    }
+  }
 
   @override
   Stream<Map<LocalDate, double>> watchKcalByDay(String userId, LocalDate from, LocalDate to) =>
@@ -33,6 +55,29 @@ class _FakeFoodQueries extends Fake implements FoodQueries {
         for (final d in daysBetween(from, to))
           if (kcalByDate.containsKey(d)) d: kcalByDate[d]!,
       });
+}
+
+class _FakeFoodRepository extends Fake implements FoodRepository {
+  _FakeFoodRepository(this.queries);
+  final _FakeFoodQueries queries;
+  final List<String> deleteCalls = [];
+  final List<LoggedFood> restoreCalls = [];
+
+  @override
+  Future<void> delete(String id) async {
+    deleteCalls.add(id);
+    for (final list in queries.foodsByDate.values) {
+      list.removeWhere((e) => e.id == id);
+    }
+    queries.notify();
+  }
+
+  @override
+  Future<void> restore(LoggedFood entry) async {
+    restoreCalls.add(entry);
+    (queries.foodsByDate[entry.date] ??= []).add(entry);
+    queries.notify();
+  }
 }
 
 class _FixedToday extends TodayNotifier {
@@ -102,6 +147,9 @@ Future<ProviderContainer> _pump(
   Map<LocalDate, List<LoggedFood>> foodsByDate = const {},
   Map<LocalDate, double> kcalByDate = const {},
   Map<LocalDate, double> burnedByDate = const {},
+  _FakeFoodQueries? queries,
+  FoodRepository? repo,
+  bool settle = true,
   Profile? profile,
   bool nullProfile = false,
   Today today = const Today(date: _todayDate, minutes: 17 * 60),
@@ -119,7 +167,9 @@ Future<ProviderContainer> _pump(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  final queries = _FakeFoodQueries(foodsByDate: foodsByDate, kcalByDate: kcalByDate);
+  final resolvedQueries =
+      queries ?? _FakeFoodQueries(foodsByDate: foodsByDate, kcalByDate: kcalByDate);
+  addTearDown(resolvedQueries.dispose);
   final p = nullProfile ? null : (profile ?? _profile());
 
   final container = ProviderContainer(
@@ -127,7 +177,8 @@ Future<ProviderContainer> _pump(
       signedInUserIdProvider.overrideWithValue('u1'),
       profileProvider.overrideWith((ref) => Stream.value(p)),
       todayProvider.overrideWith(() => _FixedToday(today)),
-      foodQueriesProvider.overrideWithValue(queries),
+      foodQueriesProvider.overrideWithValue(resolvedQueries),
+      if (repo != null) foodRepositoryProvider.overrideWithValue(repo),
       burnedKcalProvider.overrideWith((ref, date) => burnedByDate[date] ?? 0.0),
     ],
   );
@@ -160,7 +211,11 @@ Future<ProviderContainer> _pump(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
   return container;
 }
 
@@ -421,7 +476,7 @@ void main() {
     expect(breakfastY, lessThan(lunchY));
     expect(lunchY, lessThan(dinnerY));
     expect(dinnerY, lessThan(snackY));
-    expect(find.text('Yulaf 80 g'), findsOneWidget);
+    expect(find.text('Yulaf 80 g', findRichText: true), findsOneWidget);
   });
 
   testWidgets('dört öğün görünür, şu anki öğün vurgulanır ve ekleme callbackleri çalışır', (
@@ -516,6 +571,136 @@ void main() {
       brightness: Brightness.light,
     );
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('swipe deletes entry and offers undo', (t) async {
+    final item = _entry(
+      id: 'b1',
+      date: _todayDate,
+      meal: Meal.breakfast,
+      name: 'Yulaf',
+      amount: 80,
+      grams: 80,
+      kcal: 300,
+      loggedAt: DateTime.utc(2026, 11, 28, 8, 10),
+    );
+    final queries = _FakeFoodQueries(
+      foodsByDate: {
+        _todayDate: [item],
+      },
+    );
+    final repo = _FakeFoodRepository(queries);
+
+    await _pump(t, queries: queries, repo: repo);
+    expect(find.byKey(const Key('food-entry-b1')), findsOneWidget);
+
+    await t.drag(find.byKey(const Key('food-entry-b1')), const Offset(-400, 0));
+    await t.pumpAndSettle();
+
+    expect(repo.deleteCalls, ['b1']);
+    expect(find.text('Yulaf silindi.'), findsOneWidget);
+    expect(find.text('Geri al'), findsOneWidget);
+    expect(find.byKey(const Key('food-entry-b1')), findsNothing);
+
+    await t.tap(find.text('Geri al'));
+    await t.pumpAndSettle();
+
+    expect(repo.restoreCalls, hasLength(1));
+    expect(repo.restoreCalls.single.id, 'b1');
+    expect(find.byKey(const Key('food-entry-b1')), findsOneWidget);
+  });
+
+  testWidgets('burned line shows only when burned', (t) async {
+    final foods = [
+      _entry(
+        id: '1',
+        date: _todayDate,
+        meal: Meal.lunch,
+        name: 'Tavuk pilav',
+        kcal: 1650,
+        loggedAt: DateTime.utc(2026, 11, 28, 13, 0),
+      ),
+    ];
+
+    await _pump(t, foodsByDate: {_todayDate: foods}, burnedByDate: {_todayDate: 0});
+    expect(find.byKey(const Key('burned-line')), findsNothing);
+    expect(find.text('750'), findsOneWidget);
+
+    await _pump(t, foodsByDate: {_todayDate: foods}, burnedByDate: {_todayDate: 320});
+    expect(find.byKey(const Key('burned-line')), findsOneWidget);
+    expect(find.text('Antrenman · 320 kcal yakıldı'), findsOneWidget);
+    // Kalan hesabı yakılan kaloriyle değişmez.
+    expect(find.text('750'), findsOneWidget);
+  });
+
+  testWidgets('over target uses danger color', (t) async {
+    const themeFamily = ThemeFamily.canli;
+    const brightness = Brightness.dark;
+    final theme = MfTheme.build(themeFamily, brightness, AccentColor.yesil);
+    final foods = [
+      _entry(
+        id: '1',
+        date: _todayDate,
+        meal: Meal.dinner,
+        name: 'Kebap',
+        kcal: 2520,
+        loggedAt: DateTime.utc(2026, 11, 28, 19, 0),
+      ),
+    ];
+
+    await _pump(t, foodsByDate: {_todayDate: foods}, family: themeFamily, brightness: brightness);
+
+    final fillBox = t.widget<ColoredBox>(
+      find.descendant(of: find.byKey(const Key('kcal-fill')), matching: find.byType(ColoredBox)),
+    );
+    expect(fillBox.color, theme.danger);
+    final overValue = t.widget<Text>(find.text('120'));
+    expect(overValue.style?.color, theme.danger);
+  });
+
+  testWidgets('macro over shows plus difference', (t) async {
+    const themeFamily = ThemeFamily.canli;
+    const brightness = Brightness.dark;
+    final theme = MfTheme.build(themeFamily, brightness, AccentColor.yesil);
+    final foods = [
+      _entry(
+        id: '1',
+        date: _todayDate,
+        meal: Meal.lunch,
+        name: 'Tavuk göğsü',
+        kcal: 1500,
+        protein: 142,
+        carb: 100,
+        fat: 30,
+        loggedAt: DateTime.utc(2026, 11, 28, 13, 0),
+      ),
+    ];
+
+    await _pump(
+      t,
+      foodsByDate: {_todayDate: foods},
+      profile: _profile(calorieTarget: 2400, proteinTargetG: 120),
+      family: themeFamily,
+      brightness: brightness,
+    );
+
+    final overFinder = find.byKey(const Key('macro-over-PROTEİN'));
+    expect(overFinder, findsOneWidget);
+    expect(find.text('+22'), findsOneWidget);
+    final overText = t.widget<Text>(overFinder);
+    expect(overText.style?.color, theme.textMuted);
+    expect(overText.style?.fontSize, 12);
+    expect(find.byKey(const Key('macro-over-KARB')), findsNothing);
+    expect(find.byKey(const Key('macro-over-YAĞ')), findsNothing);
+  });
+
+  testWidgets('loading shows skeleton', (t) async {
+    final queries = _FakeFoodQueries(pendingDayStream: true);
+
+    await _pump(t, queries: queries, settle: false);
+
+    expect(find.byKey(const Key('calories-skeleton')), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
   test('makro renkleri açık ve koyu tüm temalarda zemine ≥ 3:1 kontrast sağlar', () {

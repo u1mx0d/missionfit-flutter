@@ -173,28 +173,77 @@ void main() {
     expect(find.byKey(const Key('meal-current-snack')), findsNothing);
   });
 
-  testWidgets('dilime dokununca öğün seçilir, tekrar dokununca seçim kalkar', (t) async {
-    await _pumpFlow(t, minutesOfDay: 9 * 60);
+  testWidgets('entry row shows name and kcal in text color', (t) async {
+    const themeFamily = ThemeFamily.canli;
+    const brightness = Brightness.dark;
+    final theme = MfTheme.build(themeFamily, brightness, AccentColor.yesil);
+    final foods = [
+      _entry(
+        id: 'b1',
+        meal: Meal.breakfast,
+        name: 'Yulaf',
+        amount: 80,
+        kcal: 420,
+        loggedAt: DateTime.utc(2026, 11, 28, 8, 15),
+      ),
+    ];
 
-    await t.tap(find.byKey(const Key('meal-slice-dinner')));
-    await t.pump();
-    expect(find.byKey(const Key('meal-selected-dinner')), findsOneWidget);
+    await _pumpFlow(t, foods: foods, family: themeFamily, brightness: brightness);
 
-    await t.tap(find.byKey(const Key('meal-slice-dinner')));
-    await t.pump();
-    expect(find.byKey(const Key('meal-selected-dinner')), findsNothing);
+    final entryFinder = find.byKey(const Key('food-entry-b1'));
+    final nameText = t.widget<Text>(
+      find.descendant(
+        of: entryFinder,
+        matching: find.byWidgetPredicate(
+          (w) => w is Text && w.textSpan?.toPlainText() == 'Yulaf 80 g',
+        ),
+      ),
+    );
+    expect(nameText.style?.color, theme.text);
+    expect(nameText.style?.fontSize, 15);
+    final amountSpan = (nameText.textSpan! as TextSpan).children!.single as TextSpan;
+    expect(amountSpan.text, ' 80 g');
+    expect(amountSpan.style?.color, theme.textMuted);
+    expect(amountSpan.style?.fontSize, 13);
 
-    await t.tap(find.byKey(const Key('meal-header-snack')));
-    await t.pump();
-    expect(find.byKey(const Key('meal-selected-snack')), findsOneWidget);
-
-    await t.tap(find.byKey(const Key('meal-slice-lunch')));
-    await t.pump();
-    expect(find.byKey(const Key('meal-selected-snack')), findsNothing);
-    expect(find.byKey(const Key('meal-selected-lunch')), findsOneWidget);
+    final kcalText = t.widget<Text>(find.descendant(of: entryFinder, matching: find.text('420')));
+    expect(kcalText.style?.color, theme.text);
+    expect(kcalText.style?.fontSize, 15);
   });
 
-  testWidgets('seçim yapılınca sayfa seçilen öğün bloğuna kayar', (t) async {
+  testWidgets('empty and filled meals use same add button', (t) async {
+    final foods = [
+      _entry(
+        id: 'b1',
+        meal: Meal.breakfast,
+        name: 'Yulaf',
+        kcal: 420,
+        loggedAt: DateTime.utc(2026, 11, 28, 8, 15),
+      ),
+      _entry(
+        id: 'd1',
+        meal: Meal.dinner,
+        name: 'Tavuk',
+        kcal: 580,
+        loggedAt: DateTime.utc(2026, 11, 28, 19, 0),
+      ),
+    ];
+
+    await _pumpFlow(t, foods: foods, minutesOfDay: 13 * 60, isToday: true);
+
+    expect(find.text('+ ekle'), findsNWidgets(4));
+    for (final meal in Meal.values) {
+      expect(
+        find.descendant(
+          of: find.byKey(Key('meal-add-${meal.name}')),
+          matching: find.text('+ ekle'),
+        ),
+        findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets('tapping slice scrolls without selection state', (t) async {
     final controller = ScrollController();
     addTearDown(controller.dispose);
 
@@ -213,13 +262,54 @@ void main() {
     expect(controller.offset, 0);
 
     await t.tap(find.byKey(const Key('meal-slice-snack')));
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 350));
+    await t.pumpAndSettle();
 
-    // Kaydırma seçimden sonraki karede başlar (post-frame), 280 ms sürer.
-    await t.pump(const Duration(milliseconds: 400));
-    expect(find.byKey(const Key('meal-selected-snack')), findsOneWidget);
+    for (final meal in Meal.values) {
+      expect(find.byKey(Key('meal-selected-${meal.name}')), findsNothing);
+    }
     expect(controller.offset, greaterThan(0));
+  });
+
+  testWidgets('no target text under flow', (t) async {
+    await _pumpFlow(t, target: 2400);
+
+    expect(find.textContaining('hedef '), findsNothing);
+  });
+
+  testWidgets('flow semantics lists meals', (t) async {
+    final handle = t.ensureSemantics();
+
+    final foods = [
+      _entry(
+        id: 'b1',
+        meal: Meal.breakfast,
+        name: 'Yulaf',
+        kcal: 420,
+        loggedAt: DateTime.utc(2026, 11, 28, 8, 15),
+      ),
+      _entry(
+        id: 'd1',
+        meal: Meal.dinner,
+        name: 'Izgara',
+        kcal: 680,
+        loggedAt: DateTime.utc(2026, 11, 28, 19, 30),
+      ),
+    ];
+
+    await _pumpFlow(t, foods: foods, target: 2200);
+    expect(
+      find.bySemanticsLabel(
+        'Kahvaltı 420, öğle boş, akşam 680, atıştırmalık boş kilokalori. Hedef 2.200.',
+      ),
+      findsOneWidget,
+    );
+
+    await _pumpFlow(t, foods: foods, target: null);
+    expect(
+      find.bySemanticsLabel('Kahvaltı 420, öğle boş, akşam 680, atıştırmalık boş kilokalori.'),
+      findsOneWidget,
+    );
+    handle.dispose();
   });
 
   testWidgets('azaltılmış harekette animasyon yok', (t) async {
@@ -228,7 +318,7 @@ void main() {
     await t.tap(find.byKey(const Key('meal-slice-dinner')));
     await t.pumpAndSettle();
 
-    expect(find.byKey(const Key('meal-selected-dinner')), findsOneWidget);
+    expect(find.byKey(const Key('meal-selected-dinner')), findsNothing);
     expect(SchedulerBinding.instance.transientCallbackCount, 0);
   });
 

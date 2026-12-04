@@ -13,11 +13,11 @@ import '../../domain/nutrition.dart';
 import '../components/dot_grid.dart';
 import '../theme/mf_theme.dart';
 
-/// Seçili dilimin nabız yarı süresi (tam tur 1,2 sn, `body_map.dart` ile aynı).
-const Duration _pulseHalf = Duration(milliseconds: 600);
+/// Dilime dokununca öğün bloğunda tek seferlik parlama süresi.
+const Duration _flashDuration = Duration(milliseconds: 600);
 const double _minSliceHeight = 14.0;
 const double _sliceGap = 2.0;
-const double _columnWidth = 28.0;
+const double _columnWidth = 48.0;
 
 class _MealGroup {
   const _MealGroup({
@@ -105,7 +105,7 @@ String formatEntryAmount(LoggedFood entry) {
 }
 
 /// Günlük öğün akışı: solda dört öğün dilimli dikey sütun (grafik), sağda sabit sırayla
-/// dört öğün bloğu (kahvaltı, öğle, akşam, atıştırmalık), kalemler ve seçim vurgusu.
+/// dört öğün bloğu (kahvaltı, öğle, akşam, atıştırmalık) ve kalemler.
 class MealFlow extends StatefulWidget {
   const MealFlow({
     super.key,
@@ -115,10 +115,9 @@ class MealFlow extends StatefulWidget {
     required this.minutesOfDay,
     required this.timeZone,
     this.isToday = true,
-    this.selectedMeal,
-    this.onSelectMeal,
     this.onAddMeal,
     this.onEditEntry,
+    this.onDeleteEntry,
   });
 
   final List<LoggedFood> foods;
@@ -127,40 +126,59 @@ class MealFlow extends StatefulWidget {
   final int minutesOfDay;
   final String timeZone;
   final bool isToday;
-  final Meal? selectedMeal;
-  final ValueChanged<Meal>? onSelectMeal;
   final ValueChanged<Meal>? onAddMeal;
   final ValueChanged<LoggedFood>? onEditEntry;
+  final ValueChanged<LoggedFood>? onDeleteEntry;
 
   @override
   State<MealFlow> createState() => _MealFlowState();
 }
 
-class _MealFlowState extends State<MealFlow> {
-  Meal? _internalSelectedMeal;
+class _MealFlowState extends State<MealFlow> with SingleTickerProviderStateMixin {
   final Map<Meal, GlobalKey> _blockKeys = {for (final m in Meal.values) m: GlobalKey()};
+  final Set<String> _dismissedIds = {};
+  late final AnimationController _flashController = AnimationController(
+    vsync: this,
+    duration: _flashDuration,
+  );
+  Meal? _flashingMeal;
 
-  Meal? get _activeSelectedMeal =>
-      widget.onSelectMeal != null ? widget.selectedMeal : _internalSelectedMeal;
+  @override
+  void initState() {
+    super.initState();
+    _flashController.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        setState(() => _flashingMeal = null);
+      }
+    });
+  }
 
   @override
   void didUpdateWidget(MealFlow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.onSelectMeal != null &&
-        widget.selectedMeal != oldWidget.selectedMeal &&
-        widget.selectedMeal != null) {
-      _scrollToMeal(widget.selectedMeal!);
+    if (_dismissedIds.isNotEmpty) {
+      final currentIds = {for (final f in widget.foods) f.id};
+      _dismissedIds.removeWhere((id) => !currentIds.contains(id));
     }
   }
 
-  void _handleSelectMeal(Meal meal) {
-    if (widget.onSelectMeal != null) {
-      widget.onSelectMeal!(meal);
-      return;
-    }
-    final next = _internalSelectedMeal == meal ? null : meal;
-    setState(() => _internalSelectedMeal = next);
-    if (next != null) _scrollToMeal(next);
+  @override
+  void dispose() {
+    _flashController.dispose();
+    super.dispose();
+  }
+
+  void _focusMeal(Meal meal) {
+    _scrollToMeal(meal);
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduceMotion) return;
+    setState(() => _flashingMeal = meal);
+    _flashController.forward(from: 0);
+  }
+
+  void _handleDeleteEntry(LoggedFood entry) {
+    setState(() => _dismissedIds.add(entry.id));
+    widget.onDeleteEntry?.call(entry);
   }
 
   void _scrollToMeal(Meal meal) {
@@ -183,6 +201,7 @@ class _MealFlowState extends State<MealFlow> {
   List<_MealGroup> _buildGroups() {
     final byMeal = <Meal, List<LoggedFood>>{};
     for (final f in widget.foods) {
+      if (_dismissedIds.contains(f.id)) continue;
       (byMeal[f.meal] ??= []).add(f);
     }
     return [
@@ -204,11 +223,9 @@ class _MealFlowState extends State<MealFlow> {
 
   @override
   Widget build(BuildContext context) {
-    final t = mf(context);
     final groups = _buildGroups();
     final validTarget = widget.target != null && widget.target! > 0 ? widget.target! : null;
     final currentMeal = widget.isToday ? suggestedMealFor(widget.minutesOfDay) : null;
-    final selectedMeal = _activeSelectedMeal;
 
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 160),
@@ -221,8 +238,7 @@ class _MealFlowState extends State<MealFlow> {
               target: validTarget,
               consumedKcal: widget.consumedKcal,
               currentMeal: currentMeal,
-              selectedMeal: selectedMeal,
-              onSelectMeal: _handleSelectMeal,
+              onFocusMeal: _focusMeal,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -235,20 +251,12 @@ class _MealFlowState extends State<MealFlow> {
                       group: groups[i],
                       timeZone: widget.timeZone,
                       isCurrent: currentMeal == groups[i].meal,
-                      isSelected: selectedMeal == groups[i].meal,
-                      onSelect: () => _handleSelectMeal(groups[i].meal),
+                      flash: _flashingMeal == groups[i].meal ? _flashController : null,
                       onAdd: () => widget.onAddMeal?.call(groups[i].meal),
                       onEditEntry: widget.onEditEntry,
+                      onDeleteEntry: widget.onDeleteEntry != null ? _handleDeleteEntry : null,
                     ),
                     if (i < groups.length - 1) const SizedBox(height: 10),
-                  ],
-                  if (validTarget != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      'hedef ${formatInt(validTarget)}',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(color: t.textMuted, fontSize: 11),
-                    ),
                   ],
                 ],
               ),
@@ -260,50 +268,37 @@ class _MealFlowState extends State<MealFlow> {
   }
 }
 
-class _FlowColumn extends StatefulWidget {
+class _FlowColumn extends StatelessWidget {
   const _FlowColumn({
     required this.groups,
     required this.target,
     required this.consumedKcal,
     required this.currentMeal,
-    required this.selectedMeal,
-    required this.onSelectMeal,
+    required this.onFocusMeal,
   });
 
   final List<_MealGroup> groups;
   final int? target;
   final double consumedKcal;
   final Meal? currentMeal;
-  final Meal? selectedMeal;
-  final ValueChanged<Meal> onSelectMeal;
+  final ValueChanged<Meal> onFocusMeal;
 
-  @override
-  State<_FlowColumn> createState() => _FlowColumnState();
-}
-
-class _FlowColumnState extends State<_FlowColumn> with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: _pulseHalf,
-    value: 1,
-  );
-
-  bool get _reduceMotion => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-
-  void _syncPulse({required bool active}) {
-    if (active && !_reduceMotion) {
-      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
-    } else if (_pulse.isAnimating || _pulse.value != 1) {
-      _pulse
-        ..stop()
-        ..value = 1;
+  String _semanticsLabel() {
+    final parts = <String>[];
+    for (var i = 0; i < groups.length; i++) {
+      final g = groups[i];
+      final rawName = mealLabels[g.meal] ?? g.meal.name;
+      final name = i == 0
+          ? rawName
+          : rawName.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
+      final value = g.totalKcal > 0 ? formatInt(g.totalKcal) : 'boş';
+      parts.add('$name $value');
     }
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
+    final base = '${parts.join(', ')} kilokalori.';
+    if (target != null && target! > 0) {
+      return '$base Hedef ${formatInt(target!)}.';
+    }
+    return base;
   }
 
   @override
@@ -326,13 +321,14 @@ class _FlowColumnState extends State<_FlowColumn> with SingleTickerProviderState
             Color.lerp(t.accent, t.text, 0.6)!,
           ];
 
-    _syncPulse(active: widget.selectedMeal != null);
-
-    final mealKcals = [for (final g in widget.groups) g.totalKcal > 0 ? g.totalKcal : 0.0];
-    final duration = _reduceMotion ? Duration.zero : const Duration(milliseconds: 300);
+    final mealKcals = [for (final g in groups) g.totalKcal > 0 ? g.totalKcal : 0.0];
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final duration = reduceMotion ? Duration.zero : const Duration(milliseconds: 300);
 
     return Semantics(
-      label: 'Öğün akışı grafiği',
+      // Ayrı düğüm: yoksa yanındaki öğün etiketleriyle tek etikette birleşir.
+      container: true,
+      label: _semanticsLabel(),
       image: true,
       excludeSemantics: true,
       child: SizedBox(
@@ -348,15 +344,14 @@ class _FlowColumnState extends State<_FlowColumn> with SingleTickerProviderState
               builder: (context, progress, _) => CustomPaint(
                 painter: _FlowColumnPainter(
                   mealKcals: mealKcals,
-                  consumedKcal: widget.consumedKcal,
-                  target: widget.target,
+                  consumedKcal: consumedKcal,
+                  target: target,
                   progress: progress,
-                  currentMeal: widget.currentMeal,
-                  selectedMeal: widget.selectedMeal,
-                  pulse: _pulse,
+                  currentMeal: currentMeal,
                   trackColor: t.surfaceMuted,
                   emptySliceColor: t.textMuted.withValues(alpha: 0.28),
                   accentColor: t.accent,
+                  dangerColor: t.danger,
                   targetTickColor: t.accent,
                   sliceColors: palette,
                 ),
@@ -364,15 +359,15 @@ class _FlowColumnState extends State<_FlowColumn> with SingleTickerProviderState
             ),
             _SliceHitBox(
               mealKcals: mealKcals,
-              target: widget.target,
-              consumedKcal: widget.consumedKcal,
+              target: target,
+              consumedKcal: consumedKcal,
               children: [
-                for (final g in widget.groups)
+                for (final g in groups)
                   GestureDetector(
                     key: Key('meal-slice-${g.meal.name}'),
                     behavior: HitTestBehavior.opaque,
                     excludeFromSemantics: true,
-                    onTap: () => widget.onSelectMeal(g.meal),
+                    onTap: () => onFocusMeal(g.meal),
                   ),
               ],
             ),
@@ -500,31 +495,29 @@ class _RenderSliceHitBox extends RenderBox
 }
 
 class _FlowColumnPainter extends CustomPainter {
-  _FlowColumnPainter({
+  const _FlowColumnPainter({
     required this.mealKcals,
     required this.consumedKcal,
     required this.target,
     required this.progress,
     required this.currentMeal,
-    required this.selectedMeal,
-    required this.pulse,
     required this.trackColor,
     required this.emptySliceColor,
     required this.accentColor,
+    required this.dangerColor,
     required this.targetTickColor,
     required this.sliceColors,
-  }) : super(repaint: pulse);
+  });
 
   final List<double> mealKcals;
   final double consumedKcal;
   final int? target;
   final double progress;
   final Meal? currentMeal;
-  final Meal? selectedMeal;
-  final Animation<double> pulse;
   final Color trackColor;
   final Color emptySliceColor;
   final Color accentColor;
+  final Color dangerColor;
   final Color targetTickColor;
   final List<Color> sliceColors;
 
@@ -588,14 +581,11 @@ class _FlowColumnPainter extends CustomPainter {
       final slice = slices[i];
       final kcal = mealKcals[i];
       final isCurrent = currentMeal == meal;
-      final isSelected = selectedMeal == meal;
       final hasCurrent = currentMeal != null;
       final baseColor = sliceColors[i % sliceColors.length];
 
       final Color sliceColor;
-      if (isSelected) {
-        sliceColor = accentColor.withValues(alpha: 0.4 + 0.6 * pulse.value);
-      } else if (kcal <= 0) {
+      if (kcal <= 0) {
         sliceColor = isCurrent
             ? baseColor
             : emptySliceColor.withValues(alpha: hasCurrent ? 0.55 : 1.0);
@@ -616,7 +606,7 @@ class _FlowColumnPainter extends CustomPainter {
 
       if (drawH > 0) {
         final drawEnd = slice.top + drawH;
-        if (!isSelected && isOver && targetY != null && drawEnd > targetY) {
+        if (isOver && targetY != null && drawEnd > targetY) {
           if (slice.top < targetY) {
             canvas.drawRect(
               Rect.fromLTRB(barLeft, slice.top, barLeft + barWidth, targetY),
@@ -626,7 +616,7 @@ class _FlowColumnPainter extends CustomPainter {
           final overStart = math.max(slice.top, targetY);
           canvas.drawRect(
             Rect.fromLTRB(barLeft, overStart, barLeft + barWidth, drawEnd),
-            Paint()..color = accentColor,
+            Paint()..color = dangerColor,
           );
         } else {
           canvas.drawRect(
@@ -634,13 +624,6 @@ class _FlowColumnPainter extends CustomPainter {
             Paint()..color = sliceColor,
           );
         }
-      }
-
-      if (isSelected && drawH < slice.height) {
-        canvas.drawRect(
-          Rect.fromLTRB(barLeft, slice.top + drawH, barLeft + barWidth, slice.top + slice.height),
-          Paint()..color = sliceColor.withValues(alpha: 0.35),
-        );
       }
     }
     canvas.restore();
@@ -659,11 +642,10 @@ class _FlowColumnPainter extends CustomPainter {
         old.target != target ||
         old.progress != progress ||
         old.currentMeal != currentMeal ||
-        old.selectedMeal != selectedMeal ||
-        old.pulse != pulse ||
         old.trackColor != trackColor ||
         old.emptySliceColor != emptySliceColor ||
         old.accentColor != accentColor ||
+        old.dangerColor != dangerColor ||
         old.targetTickColor != targetTickColor ||
         old.mealKcals.length != mealKcals.length ||
         old.sliceColors.length != sliceColors.length) {
@@ -685,19 +667,19 @@ class _MealBlock extends StatelessWidget {
     required this.group,
     required this.timeZone,
     required this.isCurrent,
-    required this.isSelected,
-    required this.onSelect,
+    required this.flash,
     required this.onAdd,
     required this.onEditEntry,
+    required this.onDeleteEntry,
   });
 
   final _MealGroup group;
   final String timeZone;
   final bool isCurrent;
-  final bool isSelected;
-  final VoidCallback onSelect;
+  final Animation<double>? flash;
   final VoidCallback onAdd;
   final ValueChanged<LoggedFood>? onEditEntry;
+  final ValueChanged<LoggedFood>? onDeleteEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -707,23 +689,15 @@ class _MealBlock extends StatelessWidget {
     final isEmpty = group.entries.isEmpty;
 
     Widget content = isEmpty
-        ? _EmptyMealRow(
-            meal: meal,
-            mealName: mealName,
-            isCurrent: isCurrent,
-            isSelected: isSelected,
-            onSelect: onSelect,
-            onAdd: onAdd,
-          )
+        ? _EmptyMealRow(meal: meal, mealName: mealName, isCurrent: isCurrent, onAdd: onAdd)
         : _FilledMealContent(
             group: group,
             mealName: mealName,
             timeZone: timeZone,
             isCurrent: isCurrent,
-            isSelected: isSelected,
-            onSelect: onSelect,
             onAdd: onAdd,
             onEditEntry: onEditEntry,
+            onDeleteEntry: onDeleteEntry,
           );
 
     if (isCurrent) {
@@ -737,15 +711,16 @@ class _MealBlock extends StatelessWidget {
       );
     }
 
-    if (isSelected) {
-      content = Container(
-        key: Key('meal-selected-${meal.name}'),
-        decoration: BoxDecoration(
-          color: t.accent.withValues(alpha: 0.08),
-          border: Border.all(color: t.accent, width: 1.5),
-          borderRadius: BorderRadius.circular(t.radius * 0.65),
+    if (flash != null) {
+      content = AnimatedBuilder(
+        animation: flash!,
+        builder: (context, child) => DecoratedBox(
+          decoration: BoxDecoration(
+            color: t.accent.withValues(alpha: 0.12 * (1.0 - flash!.value)),
+            borderRadius: BorderRadius.circular(t.radius * 0.65),
+          ),
+          child: child,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: content,
       );
     }
@@ -754,21 +729,59 @@ class _MealBlock extends StatelessWidget {
   }
 }
 
-class _EmptyMealRow extends StatelessWidget {
-  const _EmptyMealRow({
+/// Boş ve dolu öğün başlıklarında kullanılan ortak "+ ekle" düğmesi.
+class _MealAddButton extends StatelessWidget {
+  const _MealAddButton({
     required this.meal,
     required this.mealName,
     required this.isCurrent,
-    required this.isSelected,
-    required this.onSelect,
     required this.onAdd,
   });
 
   final Meal meal;
   final String mealName;
   final bool isCurrent;
-  final bool isSelected;
-  final VoidCallback onSelect;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mf(context);
+    return Semantics(
+      button: true,
+      label: '$mealName öğününe ekle',
+      excludeSemantics: true,
+      child: TextButton(
+        key: Key('meal-add-${meal.name}'),
+        onPressed: onAdd,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          backgroundColor: isCurrent ? t.accent : Colors.transparent,
+          foregroundColor: isCurrent ? t.onAccent : t.text,
+          side: isCurrent ? null : BorderSide(color: t.border),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(t.radius * 0.5)),
+        ),
+        // Çok büyük yazıda düğme öğün başlığını sıkıştırmasın diye ölçek 1,3 ile sınırlı.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: const Text('+ ekle', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyMealRow extends StatelessWidget {
+  const _EmptyMealRow({
+    required this.meal,
+    required this.mealName,
+    required this.isCurrent,
+    required this.onAdd,
+  });
+
+  final Meal meal;
+  final String mealName;
+  final bool isCurrent;
   final VoidCallback onAdd;
 
   @override
@@ -778,69 +791,42 @@ class _EmptyMealRow extends StatelessWidget {
       children: [
         Expanded(
           child: Semantics(
-            button: true,
-            selected: isSelected,
-            label: '$mealName, boş. Seçmek için dokun',
+            container: true,
+            label: '$mealName, boş',
             excludeSemantics: true,
-            child: InkWell(
+            child: ConstrainedBox(
               key: Key('meal-header-${meal.name}'),
-              onTap: onSelect,
-              borderRadius: BorderRadius.circular(8),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        mealName,
-                        style: TextStyle(
-                          // Boş öğün soluk ama okunur: ad belirgin, "boş" ikincil.
-                          color: isCurrent ? t.accent : t.text.withValues(alpha: 0.6),
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      mealName,
+                      style: TextStyle(
+                        // Boş öğün soluk ama okunur: ad belirgin, "boş" ikincil.
+                        color: isCurrent ? t.accent : t.text.withValues(alpha: 0.6),
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
                       ),
-                      Text(
-                        'boş',
-                        style: TextStyle(
-                          color: t.textMuted.withValues(alpha: isCurrent ? 0.85 : 0.7),
-                          fontSize: 13,
-                        ),
+                    ),
+                    Text(
+                      'boş',
+                      style: TextStyle(
+                        color: t.textMuted.withValues(alpha: isCurrent ? 0.85 : 0.7),
+                        fontSize: 13,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
         ),
         const SizedBox(width: 8),
-        Semantics(
-          button: true,
-          label: '$mealName öğününe ekle',
-          excludeSemantics: true,
-          child: TextButton(
-            key: Key('meal-add-${meal.name}'),
-            onPressed: onAdd,
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              backgroundColor: isSelected ? t.accent : Colors.transparent,
-              foregroundColor: isSelected ? t.onAccent : (isCurrent ? t.accent : t.textMuted),
-              side: isSelected
-                  ? null
-                  : BorderSide(color: isCurrent ? t.accent.withValues(alpha: 0.45) : t.border),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(t.radius * 0.5)),
-            ),
-            child: const Text(
-              '+ ekle',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ),
+        _MealAddButton(meal: meal, mealName: mealName, isCurrent: isCurrent, onAdd: onAdd),
       ],
     );
   }
@@ -852,20 +838,18 @@ class _FilledMealContent extends StatelessWidget {
     required this.mealName,
     required this.timeZone,
     required this.isCurrent,
-    required this.isSelected,
-    required this.onSelect,
     required this.onAdd,
     required this.onEditEntry,
+    required this.onDeleteEntry,
   });
 
   final _MealGroup group;
   final String mealName;
   final String timeZone;
   final bool isCurrent;
-  final bool isSelected;
-  final VoidCallback onSelect;
   final VoidCallback onAdd;
   final ValueChanged<LoggedFood>? onEditEntry;
+  final ValueChanged<LoggedFood>? onDeleteEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -882,83 +866,78 @@ class _FilledMealContent extends StatelessWidget {
           children: [
             Expanded(
               child: Semantics(
-                button: true,
-                selected: isSelected,
-                label: '$mealName, $kcalLabel kilokalori. Seçmek için dokun',
+                container: true,
+                label: '$mealName, $kcalLabel kilokalori',
                 excludeSemantics: true,
-                child: InkWell(
+                child: ConstrainedBox(
                   key: Key('meal-header-${meal.name}'),
-                  onTap: onSelect,
-                  borderRadius: BorderRadius.circular(8),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: Row(
-                      children: [
-                        // Saat ve kcal sabit genişlikte; çok büyük yazıda satır taşmasın diye
-                        // ölçekleri sınırlanır (ad Expanded kalır, kcal sağa yaslı).
-                        MediaQuery.withClampedTextScaling(
-                          maxScaleFactor: 1.5,
-                          child: Text(
-                            timeLabel,
-                            style: TextStyle(
-                              color: t.textMuted,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
+                  constraints: const BoxConstraints(minHeight: 48),
+                  // Büyük yazıda ad üstte, saat ve kcal altta (IntrinsicHeight içinde
+                  // LayoutBuilder kullanılamadığı için genişlik yerine yazı ölçeğine bakılır).
+                  child: Builder(
+                    builder: (context) {
+                      final time = MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.5,
+                        child: Text(
+                          timeLabel,
+                          style: TextStyle(
+                            color: t.textMuted,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            mealName,
-                            style: TextStyle(
-                              color: isCurrent ? t.accent : t.text,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.2,
-                            ),
+                      );
+                      final name = Text(
+                        mealName,
+                        style: TextStyle(
+                          color: isCurrent ? t.accent : t.text,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                        ),
+                      );
+                      final kcal = MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.5,
+                        child: Text(
+                          kcalLabel,
+                          style: TextStyle(
+                            color: t.text,
+                            fontFamily: mono ? t.numberFont : null,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        MediaQuery.withClampedTextScaling(
-                          maxScaleFactor: 1.5,
-                          child: Text(
-                            kcalLabel,
-                            style: TextStyle(
-                              color: t.text,
-                              fontFamily: mono ? t.numberFont : null,
-                              fontSize: mono ? 16 : 15,
-                              fontWeight: FontWeight.w700,
+                      );
+                      if (MediaQuery.textScalerOf(context).scale(17) / 17 > 1.3) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            name,
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              spacing: 8,
+                              children: [time, kcal],
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          time,
+                          const SizedBox(width: 8),
+                          Expanded(child: name),
+                          const SizedBox(width: 8),
+                          kcal,
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
             ),
-            Semantics(
-              button: true,
-              label: '$mealName öğününe ekle',
-              excludeSemantics: true,
-              child: IconButton(
-                key: Key('meal-add-${meal.name}'),
-                onPressed: onAdd,
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                padding: EdgeInsets.zero,
-                icon: Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: isSelected ? t.accent : null,
-                    border: isSelected ? null : Border.all(color: t.border),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(Icons.add, size: 16, color: isSelected ? t.onAccent : t.textMuted),
-                ),
-              ),
-            ),
+            const SizedBox(width: 8),
+            _MealAddButton(meal: meal, mealName: mealName, isCurrent: isCurrent, onAdd: onAdd),
           ],
         ),
         // Öğünün makroları, sade: "P 62 · K 0 · Y 7 g".
@@ -1004,47 +983,74 @@ class _FilledMealContent extends StatelessWidget {
           },
         ),
         for (final entry in group.entries)
-          _EntryRow(entry: entry, onTap: () => onEditEntry?.call(entry)),
+          _EntryRow(
+            entry: entry,
+            onTap: () => onEditEntry?.call(entry),
+            onDelete: onDeleteEntry != null ? () => onDeleteEntry!(entry) : null,
+          ),
       ],
     );
   }
 }
 
 class _EntryRow extends StatelessWidget {
-  const _EntryRow({required this.entry, required this.onTap});
+  const _EntryRow({required this.entry, required this.onTap, this.onDelete});
   final LoggedFood entry;
   final VoidCallback onTap;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
     final t = mf(context);
     final amountText = formatEntryAmount(entry);
     final label = '${entry.name} $amountText';
-    return Semantics(
-      button: true,
-      label: '$label, ${formatInt(entry.kcal)} kilokalori. Düzenle',
-      excludeSemantics: true,
-      child: InkWell(
-        key: Key('food-entry-${entry.id}'),
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: t.border.withValues(alpha: 0.5))),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(label, style: TextStyle(color: t.textMuted, fontSize: 13)),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                formatInt(entry.kcal),
-                style: TextStyle(color: t.textMuted, fontSize: 12, fontWeight: FontWeight.w500),
-              ),
-            ],
+    return Dismissible(
+      key: ValueKey(entry.id),
+      direction: onDelete != null ? DismissDirection.endToStart : DismissDirection.none,
+      onDismissed: (_) => onDelete?.call(),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        color: t.danger,
+        child: const Icon(Icons.delete_outline, color: Colors.white),
+      ),
+      child: Semantics(
+        button: true,
+        label: '$label, ${formatInt(entry.kcal)} kilokalori. Düzenle',
+        excludeSemantics: true,
+        child: InkWell(
+          key: Key('food-entry-${entry.id}'),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: t.border.withValues(alpha: 0.5))),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      text: entry.name,
+                      children: [
+                        TextSpan(
+                          text: ' $amountText',
+                          style: TextStyle(color: t.textMuted, fontSize: 13),
+                        ),
+                      ],
+                    ),
+                    style: TextStyle(color: t.text, fontSize: 15),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  formatInt(entry.kcal),
+                  style: TextStyle(color: t.text, fontSize: 15, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
           ),
         ),
       ),

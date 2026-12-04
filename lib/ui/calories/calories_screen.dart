@@ -47,7 +47,6 @@ class CaloriesScreen extends ConsumerStatefulWidget {
 
 class _CaloriesScreenState extends ConsumerState<CaloriesScreen> {
   final ScrollController _scrollController = ScrollController();
-  Meal? _selectedMeal;
 
   @override
   void dispose() {
@@ -101,7 +100,25 @@ class _CaloriesScreenState extends ConsumerState<CaloriesScreen> {
   Future<void> _openEdit(BuildContext context, LoggedFood entry) async {
     final result = await _pushAmount(context, FoodAmountArgs.edit(entry: entry));
     if (!context.mounted || result is! FoodAmountDeleted) return;
-    final deleted = result.entry;
+    _showDeletedSnackBar(context, result.entry);
+  }
+
+  Future<void> _deleteEntry(BuildContext context, LoggedFood entry) async {
+    final repo = ref.read(foodRepositoryProvider);
+    try {
+      await repo.delete(entry.id);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('İşlem yapılamadı. Tekrar dene.')));
+      return;
+    }
+    if (!context.mounted) return;
+    ref.invalidate(recentFoodsProvider);
+    _showDeletedSnackBar(context, entry);
+  }
+
+  void _showDeletedSnackBar(BuildContext context, LoggedFood deleted) {
     final repo = ref.read(foodRepositoryProvider);
     final messenger = ScaffoldMessenger.of(context);
     final bottomGap = MediaQuery.paddingOf(context).bottom + 12;
@@ -119,7 +136,7 @@ class _CaloriesScreenState extends ConsumerState<CaloriesScreen> {
             onPressed: () => unawaited(
               repo.restore(deleted).then(
                 (_) {
-                  if (context.mounted) ref.invalidate(recentFoodsProvider);
+                  if (mounted) ref.invalidate(recentFoodsProvider);
                 },
                 onError: (_) => messenger.showSnackBar(
                   const SnackBar(content: Text('İşlem yapılamadı. Tekrar dene.')),
@@ -133,10 +150,6 @@ class _CaloriesScreenState extends ConsumerState<CaloriesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(selectedFoodDateProvider, (prev, next) {
-      if (prev != next && _selectedMeal != null) setState(() => _selectedMeal = null);
-    });
-
     final today = ref.watch(todayProvider);
     final selectedDate = ref.watch(selectedFoodDateProvider);
     final profile = ref.watch(profileProvider).value;
@@ -181,10 +194,7 @@ class _CaloriesScreenState extends ConsumerState<CaloriesScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (foodsAsync.isLoading && !foodsAsync.hasValue)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 32),
-                          child: Center(child: CircularProgressIndicator()),
-                        )
+                        const _CaloriesSkeleton(key: Key('calories-skeleton'))
                       else if (foodsAsync.hasError && !foodsAsync.hasValue)
                         _RetryLine(
                           text: 'Günlük kayıtlar yüklenemedi.',
@@ -199,6 +209,7 @@ class _CaloriesScreenState extends ConsumerState<CaloriesScreen> {
                           burnedKcal: burnedKcal,
                           hasEntries: foods.isNotEmpty,
                           showSentence: false,
+                          showBurned: true,
                           onSetTarget: () {
                             if (widget.onSetTarget != null) {
                               widget.onSetTarget!();
@@ -215,16 +226,13 @@ class _CaloriesScreenState extends ConsumerState<CaloriesScreen> {
                           minutesOfDay: today.minutes,
                           timeZone: timeZone,
                           isToday: selectedDate == today.date,
-                          selectedMeal: _selectedMeal,
-                          onSelectMeal: (meal) => setState(() {
-                            _selectedMeal = _selectedMeal == meal ? null : meal;
-                          }),
                           onAddMeal: (meal) => widget.onAdd != null
                               ? widget.onAdd!(meal)
                               : unawaited(_openAdd(context, meal)),
                           onEditEntry: (entry) => widget.onEditEntry != null
                               ? widget.onEditEntry!(entry)
                               : unawaited(_openEdit(context, entry)),
+                          onDeleteEntry: (entry) => unawaited(_deleteEntry(context, entry)),
                         ),
                       ],
                     ],
@@ -234,6 +242,68 @@ class _CaloriesScreenState extends ConsumerState<CaloriesScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CaloriesSkeleton extends StatelessWidget {
+  const _CaloriesSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = mf(context);
+    final block = t.surfaceMuted;
+    Widget box(double width, double height, {double radius = 6}) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(color: block, borderRadius: BorderRadius.circular(radius)),
+    );
+
+    return Semantics(
+      label: 'Yükleniyor',
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: t.border)),
+            ),
+            padding: const EdgeInsets.only(top: 12),
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  for (var i = 0; i < 3; i++) ...[
+                    if (i > 0) Container(width: 1, color: t.border),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          box(48, 12, radius: 4),
+                          const SizedBox(height: 6),
+                          box(64, 30, radius: 6),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          box(double.infinity, 6, radius: 3),
+          const SizedBox(height: 20),
+          for (var i = 0; i < 4; i++) ...[
+            SizedBox(
+              height: 48,
+              child: Row(
+                children: [box(110, 18, radius: 6), const Spacer(), box(64, 36, radius: 8)],
+              ),
+            ),
+            if (i < 3) const SizedBox(height: 10),
+          ],
+        ],
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/calorie_sentence.dart';
 import '../../domain/dates.dart';
 import '../../domain/format.dart';
+import '../../domain/js_math.dart';
 import '../../domain/macro_targets.dart';
 import '../../domain/nutrition.dart';
 import '../components/dot_grid.dart';
@@ -21,6 +22,7 @@ class CalorieSummary extends StatelessWidget {
     this.onSetTarget,
     this.showMacros = true,
     this.showSentence = true,
+    this.showBurned = false,
   });
 
   final LocalDate selectedDate;
@@ -34,6 +36,9 @@ class CalorieSummary extends StatelessWidget {
 
   /// Kalori sekmesinde kapalı (kullanıcı: "burada fazla"); Bugün kartında açık.
   final bool showSentence;
+
+  /// Kalori sekmesinde açık, Bugün kartında kapalı (orada cümlenin içinde zaten var).
+  final bool showBurned;
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +82,15 @@ class CalorieSummary extends StatelessWidget {
           const SizedBox(height: 14),
         _ThreeColumns(summary: summary),
         _KcalBar(summary: summary),
+        if (showBurned && burnedKcal > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Antrenman · ${formatInt(burnedKcal)} kcal yakıldı',
+              key: const Key('burned-line'),
+              style: TextStyle(color: t.textMuted, fontSize: 12),
+            ),
+          ),
         if (showMacros) ...[
           const SizedBox(height: 12),
           _MacroColumns(totals: summary.totals, targets: macroTargets),
@@ -131,7 +145,7 @@ class _ThreeColumns extends StatelessWidget {
     } else if (isOver) {
       middleLabel = 'AŞIM';
       middleValue = formatInt(summary.over);
-      middleColor = t.accent;
+      middleColor = t.danger;
     } else {
       middleLabel = 'KALAN';
       middleValue = formatInt(summary.remaining!);
@@ -365,8 +379,14 @@ class _MacroCell extends StatelessWidget {
     final g = formatInt(grams);
     final tg = target;
     final ratio = tg == null || tg <= 0 ? 0.0 : (grams / tg).clamp(0.0, 1.0);
+    final over = tg != null && tg > 0 ? jsRound(grams) - tg : 0;
+    final semanticLabel = tg == null
+        ? '$label $g gram'
+        : over > 0
+        ? '$label $g / ${formatInt(tg)} gram, ${formatInt(over)} fazla'
+        : '$label $g / ${formatInt(tg)} gram';
     return Semantics(
-      label: tg == null ? '$label $g gram' : '$label $g / ${formatInt(tg)} gram',
+      label: semanticLabel,
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -384,25 +404,40 @@ class _MacroCell extends StatelessWidget {
             const SizedBox(height: 4),
             FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text.rich(
-                TextSpan(
-                  children: [
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text.rich(
                     TextSpan(
-                      text: g,
-                      style: TextStyle(
-                        color: t.text,
-                        fontFamily: mono ? t.numberFont : t.displayFont,
-                        fontSize: 16,
-                        height: 1.05,
-                        fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
-                      ),
+                      children: [
+                        TextSpan(
+                          text: g,
+                          style: TextStyle(
+                            color: t.text,
+                            fontFamily: mono ? t.numberFont : t.displayFont,
+                            fontSize: 16,
+                            height: 1.05,
+                            fontWeight: mono ? FontWeight.w900 : FontWeight.w700,
+                          ),
+                        ),
+                        TextSpan(
+                          text: tg == null ? ' g' : ' / ${formatInt(tg)} g',
+                          style: TextStyle(color: t.textMuted, fontSize: 11),
+                        ),
+                      ],
                     ),
-                    TextSpan(
-                      text: tg == null ? ' g' : ' / ${formatInt(tg)} g',
-                      style: TextStyle(color: t.textMuted, fontSize: 11),
+                  ),
+                  if (over > 0) ...[
+                    const SizedBox(width: 4),
+                    Text(
+                      '+${formatInt(over)}',
+                      key: Key('macro-over-$label'),
+                      style: TextStyle(color: t.textMuted, fontSize: 12),
                     ),
                   ],
-                ),
+                ],
               ),
             ),
             const SizedBox(height: 6),
