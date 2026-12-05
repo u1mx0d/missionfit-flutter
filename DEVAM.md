@@ -163,3 +163,11 @@ Modüller aynı kalıyor:
 - Not: Supabase CLI v3 varsayılan olarak YEREL veritabanına yazar. Canlı için: `cd ~/projelerim/saglik-app && npx supabase db push --remote` (önce `--dry-run`).
 - Ertelenen küçükler: body_goal kiloyu iki ayrı yazımda kaydediyor; tartı kaydı profil indirmeyi drift işlemi içinde yapabiliyor; ileri tarihli tartı varken silme profili geri almıyor; lb sınır mesajı tutarsız; alt bar ~400 dp'de taşıyor; antrenman/görev satırları yeniden denemede hata yerine yükleniyor gösteriyor; task_completions'da geri al + silme senkronu sorunu (Aşama 4'ten).
 - Sıradaki: yeni aşama için kullanıcıya sor.
+
+## 2026-12-05 (gece): Aşama 6 Rank tasarım taslağı (KALDIĞIN YER)
+- Kullanıcının istekleri: rank = "durumumu görmek" + "ilerleme hissi". İki katman: Genel rank (vücut + düzen, yavaş) ve 6 bölge rankı (hızlı). Kademeler Bronz/Gümüş/Altın/Platin/Elmas, her biri III-II-I (15 basamak).
+- Ölçüm: şimdi mezura (ABD Donanması formülü). Cihaz ölçümü (InBody, akıllı tartı) altyapıda hazır olacak: ileride yerel spor salonlarına satış düşünülüyor, orada en önemlisi bu.
+- Kod ileride daha gelişmiş ayrı bir uygulamada yeniden kullanılacak. Bu yüzden motor ayrı saf Dart paketi (`packages/rank_engine`), ayarlar tek config nesnesinde, formül sürümlü.
+- Yaklaşım A seçildi: telefonda hesaplanan saf kural motoru, son 90 gün yeniden oynatılır.
+- Konum: Bugün'de rozet + Gidişat'ta Rank kartı, tam sayfa Rank ekranı (/rank).
+- Spec taslağı: `docs/superpowers/specs/2026-12-05-asama-6-rank-design.md`. Bağımsız okuyucu kontrolü çalıştırıldı; sonuçları işlenip kullanıcıya sorular (varsa) sorulacak, sonra spec onayı → writing-plans.
