@@ -746,4 +746,58 @@ void main() {
       await expectation;
     });
   });
+
+  group('watchWeeklyWorkouts', () {
+    test('haftalık tamamlanan antrenman sayısını ve günlerini izler', () async {
+      await session('old', '2026-11-15', 'completed', weekKey: '2026-11-09');
+      await session('act', '2026-11-18', 'active');
+      await session('ab', '2026-11-19', 'abandoned');
+      await session('w1', '2026-11-16', 'completed');
+      await session('w2', '2026-11-18', 'completed');
+      await session('w3', '2026-11-18', 'completed');
+
+      final res = await q.watchWeeklyWorkouts(uid, window).first;
+      expect(res.sessionCount, 3);
+      expect(res.trainedDates, unorderedEquals(['2026-11-16', '2026-11-18']));
+    });
+  });
+
+  group('lastWorkout', () {
+    test('son tamamlanan antrenmanın tarihi, adı, süresi ve rekor sayısını döner', () async {
+      expect(await q.lastWorkout(uid), isNull);
+
+      await session('s1', '2026-11-10', 'completed', start: '10:00', name: 'Eski');
+      await set('s1', 'bench', 0, 1, reps: 8, kg: 60);
+
+      // Süren ve terk edilenler son tamamlanana girmez.
+      await session('s_act', '2026-11-19', 'active', start: '10:00', name: 'Aktif');
+      await set('s_act', 'bench', 0, 1, reps: 8, kg: 120);
+
+      // s2: 10:00 - 10:52 (52 dk), bench rekor kırdı (65 > 60).
+      await db
+          .into(db.workoutSessions)
+          .insert(
+            WorkoutSessionsCompanion.insert(
+              id: 's2',
+              userId: uid,
+              name: const Value('İtiş'),
+              startedAt: '2026-11-18T10:00:00Z',
+              endedAt: const Value('2026-11-18T10:52:00Z'),
+              localDate: '2026-11-18',
+              weekKey: '2026-11-16',
+              status: const Value('completed'),
+              createdAt: ts,
+              updatedAt: ts,
+            ),
+          );
+      await set('s2', 'bench', 0, 1, reps: 8, kg: 65);
+
+      final last = (await q.lastWorkout(uid))!;
+      expect(last.sessionId, 's2');
+      expect(last.date, '2026-11-18');
+      expect(last.name, 'İtiş');
+      expect(last.minutes, 52);
+      expect(last.records, 1);
+    });
+  });
 }

@@ -202,6 +202,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
     ref.invalidate(exerciseHistoryProvider);
     ref.invalidate(exerciseSetsProvider);
     ref.invalidate(recentWorkoutsProvider);
+    ref.invalidate(lastWorkoutProvider);
     ref.invalidate(burnedKcalProvider);
     state = const AsyncData(null);
     return r;

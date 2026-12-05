@@ -16,12 +16,14 @@ import 'today_provider.dart';
 export '../data/workout/workout_queries.dart'
     show
         ExerciseOption,
+        LastWorkoutSummary,
         MuscleGroupOption,
         RecentWorkout,
         SessionSummaryData,
         TemplateExerciseLine,
         TemplateOption,
         WeeklyBodyMap,
+        WeeklyWorkouts,
         WorkoutQueries;
 export '../data/workout/workout_repository.dart'
     show DiscardedEmpty, Saved, WorkoutFinish, WorkoutRepository;
@@ -51,6 +53,25 @@ final recentWorkoutsProvider = FutureProvider<List<RecentWorkout>>((ref) {
   final userId = ref.watch(currentUserIdProvider);
   if (userId == null) return const [];
   return ref.watch(workoutQueriesProvider).recent(userId);
+});
+
+/// Bu haftaki tamamlanan antrenman sayısı ve çalışılan günler.
+final weeklyWorkoutsProvider = StreamProvider<WeeklyWorkouts>((ref) {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return Stream.value(WeeklyWorkouts.empty);
+  final weekStartsOn =
+      ref.watch(profileProvider.select((p) => p.value?.weekStartsOn)) ?? WeekStartsOn.monday;
+  final today = ref.watch(todayProvider.select((t) => t.date));
+  return ref
+      .watch(workoutQueriesProvider)
+      .watchWeeklyWorkouts(userId, weekWindowForDate(today, weekStartsOn));
+});
+
+/// En son tamamlanan antrenmanın Bugün satırı özeti (tarih, ad, süre, rekor).
+final lastWorkoutProvider = FutureProvider<LastWorkoutSummary?>((ref) {
+  final userId = ref.watch(signedInUserIdProvider);
+  if (userId == null) return null;
+  return ref.watch(workoutQueriesProvider).lastWorkout(userId);
 });
 
 /// Belirli bir günde (`YYYY-MM-DD`) tamamlanan antrenmanlardan yakılan tahmini toplam kalori.

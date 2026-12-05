@@ -8,6 +8,7 @@ import '../../domain/progression.dart';
 import '../../domain/records.dart';
 import '../../domain/turkish_text.dart';
 import '../../domain/week.dart';
+import '../../domain/workout_kcal.dart';
 import '../../domain/workout_summary.dart';
 import '../db/database.dart' hide ExerciseMuscle;
 
@@ -81,6 +82,33 @@ class RecentWorkout {
   final DateTime startedAt;
   final List<String> exerciseIds;
   final int setCount;
+}
+
+/// Bir haftalık penceredeki tamamlanmış antrenman sayısı ve tarihleri.
+class WeeklyWorkouts {
+  const WeeklyWorkouts({required this.sessionCount, required this.trainedDates});
+
+  static const empty = WeeklyWorkouts(sessionCount: 0, trainedDates: {});
+
+  final int sessionCount;
+  final Set<LocalDate> trainedDates;
+}
+
+/// En son tamamlanan antrenman oturumunun Bugün kartı özeti.
+class LastWorkoutSummary {
+  const LastWorkoutSummary({
+    required this.sessionId,
+    required this.date,
+    required this.name,
+    required this.minutes,
+    required this.records,
+  });
+
+  final String sessionId;
+  final LocalDate date;
+  final String name;
+  final int minutes;
+  final int records;
 }
 
 class ExerciseOption {
@@ -250,6 +278,49 @@ class WorkoutQueries {
         ))
         .watch()
         .map((rows) => rows.length);
+  }
+
+  /// [window] içindeki tamamlanan antrenman sayısını ve günlerini izler.
+  Stream<WeeklyWorkouts> watchWeeklyWorkouts(String userId, WeekWindow window) {
+    final s = _db.workoutSessions;
+    return (_db.select(s)..where(
+          (r) =>
+              r.userId.equals(userId) &
+              r.status.equals('completed') &
+              r.localDate.isBiggerOrEqualValue(window.start) &
+              r.localDate.isSmallerOrEqualValue(window.end),
+        ))
+        .watch()
+        .map(
+          (rows) => WeeklyWorkouts(
+            sessionCount: rows.length,
+            trainedDates: {for (final r in rows) r.localDate},
+          ),
+        );
+  }
+
+  /// En son tamamlanan antrenman oturumu: tarih, ad, süre (dk) ve kırılan rekor sayısı.
+  Future<LastWorkoutSummary?> lastWorkout(String userId) async {
+    final session =
+        await (_db.select(_db.workoutSessions)
+              ..where((r) => r.userId.equals(userId) & r.status.equals('completed'))
+              ..orderBy([(r) => OrderingTerm.desc(r.startedAt)])
+              ..limit(1))
+            .getSingleOrNull();
+    if (session == null) return null;
+    final start = _utc(session.startedAt);
+    final end = session.endedAt == null ? start : _utc(session.endedAt!);
+    final secs = elapsedSeconds(start, end);
+    const maxSecs = maxSessionHours * 3600;
+    final capped = secs < maxSecs ? secs : maxSecs;
+    final records = (await sessionRecordBreaks(session.id)).length;
+    return LastWorkoutSummary(
+      sessionId: session.id,
+      date: session.localDate,
+      name: session.name,
+      minutes: (capped / 60).round(),
+      records: records,
+    );
   }
 
   Future<({List<MuscleInfo> muscles, List<ExerciseMuscle> exerciseMuscles})>
