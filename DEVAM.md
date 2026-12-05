@@ -150,7 +150,16 @@ Modüller aynı kalıyor:
 - Görev 8: telefonda denendi, hepsi çalışıyor (2026-12-05). Görevler aşaması bitti, push edildi.
 - Ertelenen küçük: çok büyük sistem yazısında alt bar hapı taşabilir.
 
-## 2026-12-05: Aşama 5 (Bugün ekranı + akıllı içerik) tasarımı (KALDIĞIN YER)
+## 2026-12-05: Aşama 5 (Bugün ekranı + akıllı içerik) tasarımı
 - Kullanıcı: Bugün ekranı "fazla basit, profesyonel değil". Üstte kalori (**halka**, kullanıcı seçti), altında öneri, antrenman, görevler; kaydırınca "Gidişat": kilo eğrisi + hedef hareket ilerlemesi. Yaklaşım A seçildi (calisthenics hareketleri kataloğa eklenir; katalogda handstand/L-sit/muscle-up yoktu).
-- Spec `docs/superpowers/specs/2026-12-05-asama-5-bugun-akilli-design.md` (**onay bekliyor**). Görsel taslak: https://claude.ai/artifact/37FbruoW2EKyFyH42vvr27
+- Spec `docs/superpowers/specs/2026-12-05-asama-5-bugun-akilli-design.md` (onaylı). Görsel taslak: https://claude.ai/artifact/37FbruoW2EKyFyH42vvr27
 - Onaydan sonra: superpowers:writing-plans.
+
+## 2026-12-05 (akşam): Aşama 5 kodu bitti (KALDIĞIN YER)
+- Plan `docs/superpowers/plans/2026-12-05-asama-5-bugun-akilli.md`; defter `.superpowers/sdd/2026-12-05-asama-5-bugun-akilli/progress.md` (tüm kararlar `Ruling:` satırlarında). Kullanıcı yokken kararları Claude aldı.
+- Bitti (1272 test, analyze temiz): kalori halkası + öğün kutuları + "… ekle", Bugün için öneri kartı (7 kural, antrenmanı tek dokunuşla başlatır), antrenman/görev satırları, Gidişat: Kilo kartı (12 hafta grafik, Tartıl penceresi, uzun basınca sil + geri al) ve Hedef hareket kartı (8 hafta çubuk, sonraki basamak). Tartı geçmişi tablosu + senkron; "Haftalık tartıl" artık otomatik. 20 calisthenics hareketi (katalog sürümü 3).
+- Bağımsız son inceleme: 4 önemli bulgu düzeltildi (lb yuvarlaması, senkron sonrası bayat kartlar, tartı silmenin diğer cihaza gitmemesi). 6 küçük bulgu ertelendi (defterde `minor (deferred)`).
+- **Kullanıcıyı bekleyen (bu sırayla):**
+  1. `cd ~/projelerim/saglik-app && supabase db push` → 3 migration: `20261205120000_weight_logs.sql` (tablo + silme tetikleyicileri), `20261205130000_calisthenics_exercises.sql`. **APK'dan ÖNCE**: yoksa katalog '3' işaretiyle yeni hareketler olmadan önbelleğe alınır (7 güne kadar).
+  2. APK: `flutter build apk --debug --dart-define-from-file=env.json` → `adb install -r build/app/outputs/flutter-apk/app-debug.apk`; spec'teki senaryo 1-8 (tercihen iki cihazda tartı sil/geri al).
+  3. `git push` (missionfit-flutter + saglik-app).
