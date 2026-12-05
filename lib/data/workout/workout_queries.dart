@@ -309,6 +309,12 @@ class WorkoutQueries {
     return (capped / 60).round();
   }
 
+  /// Oturum, set ya da katalog tabloları her değiştiğinde (bitirme, silme, senkron çekme,
+  /// katalog yenileme) bir olay yayar. Future tabanlı sağlayıcılar bunu izleyerek tazelenir.
+  Stream<void> watchWorkoutDataChanges() => _db.tableUpdates(
+    TableUpdateQuery.onAllTables([_db.workoutSessions, _db.sessionSets, _db.exercises]),
+  );
+
   /// En son tamamlanan antrenman oturumu: tarih, ad, süre (dk) ve kırılan rekor sayısı.
   Future<LastWorkoutSummary?> lastWorkout(String userId) async {
     final session =

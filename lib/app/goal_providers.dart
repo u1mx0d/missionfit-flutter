@@ -76,8 +76,8 @@ final goalSessionsProvider = FutureProvider<List<GoalSession>>((ref) async {
       ref.watch(profileProvider.select((p) => p.value?.weekStartsOn)) ?? WeekStartsOn.monday;
   final thisWeek = weekWindowForDate(today, weekStartsOn);
   final start = addDays(thisWeek.start, -7 * 7);
-  // Bu haftanın oturumları değişince (bitirme, silme, başka cihazdan senkron) yeniden hesapla.
-  ref.watch(weeklyWorkoutsProvider);
+  // Oturum/set/katalog değişince (bitirme, silme, senkron, katalog yenileme) yeniden hesapla.
+  ref.watch(workoutDataVersionProvider);
   return ref
       .watch(workoutQueriesProvider)
       .goalSessions(

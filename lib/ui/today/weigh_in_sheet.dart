@@ -162,7 +162,8 @@ class _WeighInSheetState extends ConsumerState<_WeighInSheet> {
     if (_busy || !_hasValidInput || _error != null) return;
     final todayDate = ref.read(todayProvider).date;
     final date = _isToday ? todayDate : addDays(todayDate, -1);
-    final kg = toKg(_valueInUnit, _unit);
+    // Yuvarlamayı depo yapar (2 ondalık); 1 ondalığa yuvarlamak lb değerini kaydırır (160,0 → 160,1).
+    final kg = _unit == WeightUnit.kg ? _valueInUnit : lbToKg(_valueInUnit);
     setState(() => _busy = true);
     try {
       await ref.read(weightRepositoryProvider).log(date, kg);

@@ -67,10 +67,21 @@ final weeklyWorkoutsProvider = StreamProvider<WeeklyWorkouts>((ref) {
       .watchWeeklyWorkouts(userId, weekWindowForDate(today, weekStartsOn));
 });
 
+/// Antrenman verisi (oturum, set, katalog) her değiştiğinde artan sayaç. Future tabanlı
+/// Bugün sağlayıcıları bunu izler: senkron ya da geçmişten silme de onları tazeler.
+final workoutDataVersionProvider = StreamProvider<int>((ref) async* {
+  var version = 0;
+  yield version;
+  await for (final _ in ref.watch(workoutQueriesProvider).watchWorkoutDataChanges()) {
+    yield ++version;
+  }
+});
+
 /// En son tamamlanan antrenmanın Bugün satırı özeti (tarih, ad, süre, rekor).
 final lastWorkoutProvider = FutureProvider<LastWorkoutSummary?>((ref) {
   final userId = ref.watch(signedInUserIdProvider);
   if (userId == null) return null;
+  ref.watch(workoutDataVersionProvider);
   return ref.watch(workoutQueriesProvider).lastWorkout(userId);
 });
 

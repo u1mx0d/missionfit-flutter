@@ -139,8 +139,22 @@ void main() {
 
     expect(repo.logged, hasLength(1));
     expect(repo.logged.single.date, '2026-12-04');
-    expect(repo.logged.single.kg, toKg(176.6, WeightUnit.lb));
+    expect(repo.logged.single.kg, closeTo(lbToKg(176.6), 1e-9));
     expect(find.text('Tartıl'), findsNothing);
+  });
+
+  testWidgets('lb value survives save round trip', (t) async {
+    // 160,0 lb → 72,57 kg (depo 2 ondalık saklar) → yine 160,0 lb görünmeli.
+    final repo = await _openSheet(
+      t,
+      profile: _profile(units: WeightUnit.lb, weightKg: lbToKg(160)),
+      entries: const [],
+    );
+    expect(find.text('160'), findsOneWidget);
+    await t.tap(find.byKey(const Key('weigh-in-save')));
+    await t.pumpAndSettle();
+    final storedKg = (repo.logged.single.kg * 100).round() / 100;
+    expect(fromKg(storedKg, WeightUnit.lb), 160.0);
   });
 
   testWidgets('sheet blocks out of range', (t) async {
