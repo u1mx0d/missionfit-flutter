@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:missionfit/app/auto_task_sync.dart';
 import 'package:missionfit/app/food_providers.dart';
+import 'package:missionfit/app/goal_providers.dart';
 import 'package:missionfit/app/profile_controller.dart';
 import 'package:missionfit/app/task_providers.dart';
 import 'package:missionfit/app/today_provider.dart';
@@ -24,6 +25,7 @@ import 'package:missionfit/ui/theme/accents.dart';
 import 'package:missionfit/ui/theme/app_theme.dart';
 import 'package:missionfit/ui/theme/mf_theme.dart';
 import 'package:missionfit/ui/today/today_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 
 const _todayDate = '2026-11-28'; // Cumartesi
@@ -36,10 +38,8 @@ class _FakeFoodQueries extends Fake implements FoodQueries {
 
   @override
   Stream<List<LoggedFood>> watchDay(String userId, LocalDate date) {
-    if (failFirstWatchDay) {
-      failFirstWatchDay = false;
-      return Stream.error(Exception('db error'));
-    }
+    // Test "Tekrar dene"ye basmadan önce bayrağı indirir; birden çok izleyici aynı hatayı görür.
+    if (failFirstWatchDay) return Stream.error(Exception('db error'));
     return Stream.value(foodsByDate[date] ?? const []);
   }
 
@@ -233,10 +233,13 @@ Future<(ProviderContainer, GoRouter?, _MutableToday)> _pump(
   final todayNotifier = _MutableToday(today);
   final p = profile ?? _profile();
   final fixedNow = now ?? DateTime.utc(2026, 11, 28, today.minutes ~/ 60, today.minutes % 60);
+  SharedPreferences.setMockInitialValues({});
+  final sp = await SharedPreferences.getInstance();
 
   final container = ProviderContainer(
     overrides: [
       signedInUserIdProvider.overrideWithValue('u1'),
+      sharedPreferencesProvider.overrideWithValue(sp),
       profileProvider.overrideWith((ref) => Stream.value(p)),
       clockProvider.overrideWithValue(() => fixedNow),
       todayProvider.overrideWith(() => todayNotifier),
@@ -246,6 +249,8 @@ Future<(ProviderContainer, GoRouter?, _MutableToday)> _pump(
       workoutRepositoryProvider.overrideWithValue(workoutRepo),
       weightEntriesProvider.overrideWith((ref) => Stream.value(weightEntries)),
       burnedKcalProvider.overrideWith((ref, date) => date == _todayDate ? burned : 0.0),
+      goalExerciseNamesProvider.overrideWith((ref) => Stream.value(const {})),
+      goalProgressProvider.overrideWith((ref, key) => null),
       autoTaskSyncProvider.overrideWith((ref) {}),
       taskRemindersSyncProvider.overrideWith((ref) {}),
     ],
@@ -489,11 +494,12 @@ void main() {
   });
 
   testWidgets('calorie error shows retry', (t) async {
-    await _pump(t, failFirstWatchDay: true);
+    final (c, _, _) = await _pump(t, failFirstWatchDay: true);
 
     expect(find.text('Günlük kalori verileri yüklenemedi.'), findsOneWidget);
     expect(find.text('Tekrar dene'), findsOneWidget);
 
+    (c.read(foodQueriesProvider) as _FakeFoodQueries).failFirstWatchDay = false;
     await t.tap(find.text('Tekrar dene'));
     await t.pumpAndSettle();
 

@@ -14,6 +14,7 @@ import '../calories/add_food_sheet.dart';
 import '../components/dot_grid.dart';
 import 'gidisat_header.dart';
 import 'today_calorie_block.dart';
+import 'today_goal_card.dart';
 import 'today_tasks_row.dart';
 import 'today_weight_card.dart';
 import 'today_workout_row.dart';
@@ -116,6 +117,8 @@ class TodayScreen extends ConsumerWidget {
                 const GidisatHeader(),
                 const SizedBox(height: 12),
                 const TodayWeightCard(),
+                const SizedBox(height: 12),
+                const TodayGoalCard(),
               ],
             ),
           ),

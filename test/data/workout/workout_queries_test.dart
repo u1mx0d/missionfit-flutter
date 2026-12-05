@@ -800,4 +800,178 @@ void main() {
       expect(last.records, 1);
     });
   });
+
+  group('goalSessions', () {
+    test('tamamlanan oturumları pencereye göre döner, slug/type/birincil bölge ve süre dolar', () async {
+      await db
+          .into(db.exercises)
+          .insert(
+            ExercisesCompanion.insert(
+              id: 'ex-run',
+              slug: 'treadmill-run',
+              nameTr: 'Koşu Bandı',
+              nameEn: 'Treadmill Run',
+              equipment: 'machine',
+              type: 'cardio',
+              tracking: 'duration',
+              metValue: 8,
+              createdAt: ts,
+            ),
+          );
+      await db
+          .into(db.exercises)
+          .insert(
+            ExercisesCompanion.insert(
+              id: 'ex-hs',
+              slug: 'wall-handstand',
+              nameTr: 'Duvarda handstand',
+              nameEn: 'Wall Handstand',
+              equipment: 'bodyweight',
+              type: 'strength',
+              tracking: 'duration',
+              metValue: 5,
+              createdAt: ts,
+            ),
+          );
+      await db
+          .into(db.exerciseMuscles)
+          .insert(
+            ExerciseMusclesCompanion.insert(
+              exerciseId: 'ex-hs',
+              muscleGroupId: 'm-shoulders',
+              role: 'primary',
+            ),
+          );
+      await db
+          .into(db.exerciseMuscles)
+          .insert(
+            ExerciseMusclesCompanion.insert(
+              exerciseId: 'ex-hs',
+              muscleGroupId: 'm-abs',
+              role: 'secondary',
+            ),
+          );
+
+      // Pencere dışı, aktif, terk edilen ve başka kullanıcı oturumları sayılmaz.
+      await session('out', '2026-11-01', 'completed');
+      await set('out', 'bench', 0, 1);
+      await session('act', '2026-11-18', 'active');
+      await set('act', 'bench', 0, 1);
+      await session('ab', '2026-11-18', 'abandoned');
+      await set('ab', 'bench', 0, 1);
+      await db
+          .into(db.workoutSessions)
+          .insert(
+            WorkoutSessionsCompanion.insert(
+              id: 'other',
+              userId: 'u2',
+              startedAt: '2026-11-18T10:00:00Z',
+              endedAt: const Value('2026-11-18T10:30:00Z'),
+              localDate: '2026-11-18',
+              weekKey: '2026-11-16',
+              status: const Value('completed'),
+              createdAt: ts,
+              updatedAt: ts,
+            ),
+          );
+
+      // Geçerli oturum: 50 dk, bench (birincil chest; triceps/shoulders secondary -> dahil değil) +
+      // wall-handstand (birincil shoulders; abs secondary -> dahil değil) + koşu (duration).
+      await db
+          .into(db.workoutSessions)
+          .insert(
+            WorkoutSessionsCompanion.insert(
+              id: 'g1',
+              userId: uid,
+              startedAt: '2026-11-17T10:00:00Z',
+              endedAt: const Value('2026-11-17T10:50:00Z'),
+              localDate: '2026-11-17',
+              weekKey: '2026-11-16',
+              status: const Value('completed'),
+              createdAt: ts,
+              updatedAt: ts,
+            ),
+          );
+      await set('g1', 'bench', 0, 1, reps: 8, kg: 60);
+      await db
+          .into(db.sessionSets)
+          .insert(
+            SessionSetsCompanion.insert(
+              id: 'g1-hs-1',
+              sessionId: 'g1',
+              userId: uid,
+              exerciseId: 'ex-hs',
+              exerciseOrder: 1,
+              setIndex: 1,
+              durationSeconds: const Value(35),
+              completedAt: '2026-11-17T10:20:00Z',
+              updatedAt: ts,
+            ),
+          );
+      await db
+          .into(db.sessionSets)
+          .insert(
+            SessionSetsCompanion.insert(
+              id: 'g1-run-1',
+              sessionId: 'g1',
+              userId: uid,
+              exerciseId: 'ex-run',
+              exerciseOrder: 2,
+              setIndex: 1,
+              durationSeconds: const Value(900),
+              completedAt: '2026-11-17T10:40:00Z',
+              updatedAt: ts,
+            ),
+          );
+
+      // Süresi 4 saati aşan oturum 240 dk ile sınırlanır.
+      await db
+          .into(db.workoutSessions)
+          .insert(
+            WorkoutSessionsCompanion.insert(
+              id: 'g2',
+              userId: uid,
+              startedAt: '2026-11-19T08:00:00Z',
+              endedAt: const Value('2026-11-19T16:00:00Z'),
+              localDate: '2026-11-19',
+              weekKey: '2026-11-16',
+              status: const Value('completed'),
+              createdAt: ts,
+              updatedAt: ts,
+            ),
+          );
+
+      final res = await q.goalSessions(uid, window: window);
+      expect(res, hasLength(2));
+
+      expect(res[0].date, '2026-11-17');
+      expect(res[0].minutes, 50);
+      expect(res[0].sets, hasLength(3));
+      expect(res[0].sets[0].slug, 'bench');
+      expect(res[0].sets[0].type, 'strength');
+      expect(res[0].sets[0].regions, [BodyRegion.chest]);
+      expect(res[0].sets[0].set.reps, 8);
+      expect(res[0].sets[0].set.weightKg, 60);
+
+      expect(res[0].sets[1].slug, 'wall-handstand');
+      expect(res[0].sets[1].regions, [BodyRegion.shoulders]);
+      expect(res[0].sets[1].set.durationSeconds, 35);
+
+      expect(res[0].sets[2].slug, 'treadmill-run');
+      expect(res[0].sets[2].type, 'cardio');
+      expect(res[0].sets[2].regions, isEmpty);
+
+      expect(res[1].date, '2026-11-19');
+      expect(res[1].minutes, 240);
+      expect(res[1].sets, isEmpty);
+    });
+  });
+
+  group('exerciseNamesBySlugs', () {
+    test('katalogdaki slugların Türkçe adını döner, olmayanları atlar', () async {
+      final names = await q.exerciseNamesBySlugs(['pushup', 'yok']);
+      expect(names, {'pushup': 'Şınav'});
+      expect(await q.exerciseNamesBySlugs(const []), isEmpty);
+    });
+  });
 }

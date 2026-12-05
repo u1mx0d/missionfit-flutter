@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/active_workout.dart';
 import '../domain/records.dart';
 import '../domain/week.dart';
+import 'goal_providers.dart';
 import 'profile_controller.dart';
 import 'providers.dart' show notificationServiceProvider;
 import 'rest_timer.dart';
@@ -204,6 +205,8 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkout?> {
     ref.invalidate(recentWorkoutsProvider);
     ref.invalidate(lastWorkoutProvider);
     ref.invalidate(burnedKcalProvider);
+    ref.invalidate(goalSessionsProvider);
+    ref.invalidate(goalProgressProvider);
     state = const AsyncData(null);
     return r;
   });

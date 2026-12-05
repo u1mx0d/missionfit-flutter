@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../domain/active_workout.dart';
 import '../../domain/body_map.dart';
+import '../../domain/goal_progress.dart';
 import '../../domain/motivation.dart';
 import '../../domain/muscle_coverage.dart';
 import '../../domain/progression.dart';
@@ -299,6 +300,15 @@ class WorkoutQueries {
         );
   }
 
+  int _sessionMinutes(WorkoutSession session) {
+    final start = _utc(session.startedAt);
+    final end = session.endedAt == null ? start : _utc(session.endedAt!);
+    final secs = elapsedSeconds(start, end);
+    const maxSecs = maxSessionHours * 3600;
+    final capped = secs < maxSecs ? secs : maxSecs;
+    return (capped / 60).round();
+  }
+
   /// En son tamamlanan antrenman oturumu: tarih, ad, süre (dk) ve kırılan rekor sayısı.
   Future<LastWorkoutSummary?> lastWorkout(String userId) async {
     final session =
@@ -308,18 +318,104 @@ class WorkoutQueries {
               ..limit(1))
             .getSingleOrNull();
     if (session == null) return null;
-    final start = _utc(session.startedAt);
-    final end = session.endedAt == null ? start : _utc(session.endedAt!);
-    final secs = elapsedSeconds(start, end);
-    const maxSecs = maxSessionHours * 3600;
-    final capped = secs < maxSecs ? secs : maxSecs;
     final records = (await sessionRecordBreaks(session.id)).length;
     return LastWorkoutSummary(
       sessionId: session.id,
       date: session.localDate,
       name: session.name,
-      minutes: (capped / 60).round(),
+      minutes: _sessionMinutes(session),
       records: records,
+    );
+  }
+
+  /// [window] içindeki tamamlanmış oturumları setleri, hareket slug/type ve birincil
+  /// kas bölgeleriyle döner (hedef ilerlemesi hesabı için).
+  Future<List<GoalSession>> goalSessions(String userId, {required DateRange window}) async {
+    final s = _db.workoutSessions;
+    final sessions =
+        await (_db.select(s)
+              ..where(
+                (r) =>
+                    r.userId.equals(userId) &
+                    r.status.equals('completed') &
+                    r.localDate.isBiggerOrEqualValue(window.start) &
+                    r.localDate.isSmallerOrEqualValue(window.end),
+              )
+              ..orderBy([(r) => OrderingTerm.asc(r.startedAt)]))
+            .get();
+    if (sessions.isEmpty) return const [];
+
+    final sessionIds = [for (final se in sessions) se.id];
+    final t = _db.sessionSets;
+    final setRows =
+        await (_db.select(t)
+              ..where((r) => r.sessionId.isIn(sessionIds))
+              ..orderBy([
+                (r) => OrderingTerm.asc(r.exerciseOrder),
+                (r) => OrderingTerm.asc(r.setIndex),
+              ]))
+            .get();
+
+    final exIds = {for (final r in setRows) r.exerciseId};
+    final exercisesById = exIds.isEmpty
+        ? const <String, Exercise>{}
+        : {
+            for (final e in await (_db.select(_db.exercises)..where((e) => e.id.isIn(exIds))).get())
+              e.id: e,
+          };
+
+    final Map<String, List<BodyRegion>> primaryRegionsByExercise;
+    if (exIds.isEmpty) {
+      primaryRegionsByExercise = const {};
+    } else {
+      final cat = await _muscleCatalog();
+      final regionByMuscle = {for (final m in cat.muscles) m.slug: m.region};
+      primaryRegionsByExercise = <String, List<BodyRegion>>{};
+      for (final em in cat.exerciseMuscles) {
+        if (em.role != MuscleRole.primary || !exIds.contains(em.exerciseId)) continue;
+        final region = regionByMuscle[em.muscle];
+        if (region == null) continue;
+        final list = primaryRegionsByExercise.putIfAbsent(em.exerciseId, () => []);
+        if (!list.contains(region)) list.add(region);
+      }
+    }
+
+    final setsBySession = <String, List<GoalSet>>{};
+    for (final r in setRows) {
+      final ex = exercisesById[r.exerciseId];
+      if (ex == null) continue;
+      setsBySession.putIfAbsent(r.sessionId, () => []).add((
+        slug: ex.slug,
+        type: ex.type,
+        regions: primaryRegionsByExercise[ex.id] ?? const <BodyRegion>[],
+        set: _logged(r),
+      ));
+    }
+
+    return [
+      for (final se in sessions)
+        GoalSession(
+          date: se.localDate,
+          sets: setsBySession[se.id] ?? const <GoalSet>[],
+          minutes: _sessionMinutes(se),
+        ),
+    ];
+  }
+
+  /// Verilen slug'ların Türkçe adları (katalogda yoksa eşlemede yer almaz).
+  Future<Map<String, String>> exerciseNamesBySlugs(Iterable<String> slugs) async {
+    final slugSet = slugs.toSet();
+    if (slugSet.isEmpty) return const {};
+    final rows = await (_db.select(_db.exercises)..where((e) => e.slug.isIn(slugSet))).get();
+    return {for (final e in rows) e.slug: e.nameTr};
+  }
+
+  /// Verilen slug'ların Türkçe adlarını izler (katalog senkronuyla güncellenir).
+  Stream<Map<String, String>> watchExerciseNamesBySlugs(Iterable<String> slugs) {
+    final slugSet = slugs.toSet();
+    if (slugSet.isEmpty) return Stream.value(const {});
+    return (_db.select(_db.exercises)..where((e) => e.slug.isIn(slugSet))).watch().map(
+      (rows) => {for (final e in rows) e.slug: e.nameTr},
     );
   }
 
