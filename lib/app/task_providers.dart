@@ -90,5 +90,8 @@ final autoTaskProgressProvider = Provider.family<AutoProgress?, String>((ref, ta
         (sum, f) => sum + (f.protein.isFinite && f.protein > 0 ? f.protein : 0),
       );
       return autoProgressFor(kind, AutoTaskSignals(proteinGrams: protein, proteinTargetG: target));
+    case AutoKind.weighIn:
+      // Tartı verisi Task 5'te bağlanır.
+      return null;
   }
 });

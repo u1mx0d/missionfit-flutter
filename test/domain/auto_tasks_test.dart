@@ -131,4 +131,17 @@ void main() {
       );
     });
   });
+
+  group('weigh-in', () {
+    test('weigh-in slug maps to weighIn', () {
+      expect(autoKindForSlug('weigh-in'), AutoKind.weighIn);
+    });
+    test('weighIn met when weighed this week', () {
+      expect(autoProgressFor(AutoKind.weighIn, const AutoTaskSignals()).met, isFalse);
+      expect(
+        autoProgressFor(AutoKind.weighIn, const AutoTaskSignals(weighedThisWeek: true)).met,
+        isTrue,
+      );
+    });
+  });
 }

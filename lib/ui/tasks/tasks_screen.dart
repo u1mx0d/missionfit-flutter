@@ -25,6 +25,7 @@ String _autoExplanation(AutoKind kind) => switch (kind) {
   AutoKind.workout => 'Bugün bir antrenman bitirince kendiliğinden tamamlanır.',
   AutoKind.meals => 'Bugün kahvaltı, öğle ve akşam öğünlerini kaydedince kendiliğinden tamamlanır.',
   AutoKind.protein => 'Bugünkü protein hedefine ulaşınca kendiliğinden tamamlanır.',
+  AutoKind.weighIn => 'Bu hafta tartı kaydı girince kendiliğinden tamamlanır.',
 };
 
 String _categoryKey(String raw) => switch (raw.trim().toLowerCase()) {

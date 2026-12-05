@@ -60,6 +60,8 @@ class AutoSyncSnapshot {
               AutoKind.protein,
               AutoTaskSignals(proteinGrams: proteinGrams ?? 0, proteinTargetG: proteinTargetG),
             ).met,
+    // Tartı sinyali Task 5'te (WeightRepository) bağlanır; o zamana dek mevcut durum korunur.
+    AutoKind.weighIn => null,
   };
 }
 
@@ -177,6 +179,7 @@ AutoSyncSnapshot? _readSyncSnapshot(Ref ref, LocalDate today) {
         hasMealsTask = true;
       case AutoKind.protein:
         hasProteinTask = true;
+      case AutoKind.weighIn:
       case null:
         break;
     }

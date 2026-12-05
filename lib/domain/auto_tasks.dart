@@ -10,13 +10,14 @@ import 'format.dart';
 import 'nutrition.dart';
 
 /// Kendiliğinden tamamlanabilen görev türleri.
-enum AutoKind { workout, meals, protein }
+enum AutoKind { workout, meals, protein, weighIn }
 
 /// Varsayılan görev slug'ını otomatik görev türüne eşler; eşleşmezse `null`.
 AutoKind? autoKindForSlug(String? slug) => switch (slug) {
   'workout-3x' => AutoKind.workout,
   'log-meals' => AutoKind.meals,
   'protein-goal' => AutoKind.protein,
+  'weigh-in' => AutoKind.weighIn,
   _ => null,
 };
 
@@ -51,17 +52,22 @@ class AutoTaskSignals {
     this.loggedMeals = const {},
     this.proteinGrams = 0,
     this.proteinTargetG,
+    this.weighedThisWeek = false,
   });
 
   final int completedWorkouts;
   final Set<Meal> loggedMeals;
   final double proteinGrams;
   final int? proteinTargetG;
+
+  /// Bu hafta (kullanıcının hafta başlangıcıyla) en az bir tartı kaydı var mı.
+  final bool weighedThisWeek;
 }
 
 /// Verilen [kind] için [signals] üzerinden ilerleme ve tamamlama durumunu hesaplar.
 AutoProgress autoProgressFor(AutoKind kind, AutoTaskSignals signals) => switch (kind) {
   AutoKind.workout => AutoProgress(met: signals.completedWorkouts >= 1),
+  AutoKind.weighIn => AutoProgress(met: signals.weighedThisWeek),
   AutoKind.meals => () {
     final count = requiredAutoMeals.where(signals.loggedMeals.contains).length;
     return AutoProgress(
