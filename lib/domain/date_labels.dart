@@ -41,3 +41,13 @@ String formatDayRange(LocalDate start, LocalDate end) {
   if (sm == em) return '$sd–$ed ${_months[em - 1]}';
   return '$sd ${_months[sm - 1]} – $ed ${_months[em - 1]}';
 }
+
+/// 1..12 → "Ocak".."Aralık".
+String turkishMonthName(int month) => _months[(month - 1).clamp(0, _months.length - 1)];
+
+/// "2026-12-03" → "3 Aralık".
+String formatDayMonth(LocalDate date) {
+  final month = int.parse(date.substring(5, 7));
+  final day = int.parse(date.substring(8, 10));
+  return '$day ${turkishMonthName(month)}';
+}

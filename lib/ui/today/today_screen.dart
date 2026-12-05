@@ -12,8 +12,10 @@ import '../../domain/greeting.dart';
 import '../../domain/nutrition.dart';
 import '../calories/add_food_sheet.dart';
 import '../components/dot_grid.dart';
+import 'gidisat_header.dart';
 import 'today_calorie_block.dart';
 import 'today_tasks_row.dart';
+import 'today_weight_card.dart';
 import 'today_workout_row.dart';
 
 /// Bugün sekmesi: selamlama, tarih, kalori bloğu, antrenman ve görev özet satırları.
@@ -110,6 +112,10 @@ class TodayScreen extends ConsumerWidget {
                 const TodayWorkoutRow(),
                 const SizedBox(height: 14),
                 const TodayTasksRow(),
+                const SizedBox(height: 18),
+                const GidisatHeader(),
+                const SizedBox(height: 12),
+                const TodayWeightCard(),
               ],
             ),
           ),
