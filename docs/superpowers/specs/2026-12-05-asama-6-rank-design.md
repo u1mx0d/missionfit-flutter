@@ -116,7 +116,8 @@ Yağ oranı ve yağsız kütle indeksinden (FFMI = yağsız kg / boy m²). Kulla
 
 ### 5.5 Bölge rankları
 
-Bölge başına (göğüs, sırt, omuz, kol, karın, bacak; mevcut `BodyRegion` ve kas eşlemesi, birincil 1.0 / ikincil 0.5 ağırlık):
+Bölge başına (göğüs, sırt, omuz, kol, karın, bacak; mevcut `BodyRegion` ve kas eşlemesi):
+- **Set sayımı (Claude'un kararı):** bir set bir bölgeye **en fazla 1.0** sayılır: hareketin o bölgede birincil kası varsa 1.0, yalnızca ikincil kası varsa 0.5. Kaslar toplanmaz (yoksa bacak/sırt gibi çok kaslı bölgeler göğüs/omuzdan 2-3 kat hızlı dolar ve "en zayıf bölge" anlamsızlaşır). Mevcut `muscleCoverage` toplamasından farklıdır; motor kendi sayımını yapar.
 - Hedef = 1500 × (0.6 × min(1, son 7 gün set / 10) + 0.4 × min(1, son 28 gün haftalık ortalama set / 10)).
 - Aynı yeniden oynatma, daha hızlı: yükseliş en fazla +30/gün, düşüş en fazla −20/gün.
 - `change7d` = bugünkü puan − 7 gün önceki puan (▲ / ▼ / —).
@@ -127,7 +128,9 @@ Bölge başına (göğüs, sırt, omuz, kol, karın, bacak; mevcut `BodyRegion` 
 `id uuid, user_id, measured_on date, source text ('tape' | 'device' | 'manual'), waist_cm, neck_cm, hip_cm (nullable), body_fat_pct numeric(4,1), muscle_pct numeric(4,1) nullable, device_name text nullable, created_at, updated_at`. Günde kaynak başına tek kayıt (`unique(user_id, measured_on, source)`), deterministik id (tartıdaki gibi). `body_fat_pct` her kaynakta dolu (mezurada uygulama hesaplar ve yazar); motor yalnızca `body_fat_pct` ve `muscle_pct` okur. Silme senkronu `weight_logs` ile aynı (record_deletion + geri alma için forget-deletion tetikleyicisi). RLS: kullanıcı yalnızca kendi satırları.
 
 **Yeni tablo `rank_snapshots`** (yalnızca yazılır, hesapta okunmaz; ileride sıralama tablosu ve sunucu doğrulaması için):
-`user_id, day date, engine_version int, general_score int, region_scores jsonb, primary key(user_id, day)`. Uygulama rankı bir gün içinde ilk hesapladığında o günün satırını yazar/günceller.
+`user_id, day date, engine_version int, general_score int, region_scores jsonb, primary key(user_id, day)`. Senkron mevcut outbox düzeniyle (Claude'un kararı): tabloya deterministik `id uuid` eklenir (uuid v5 `missionfit:rs:<userId>:<day>`), telefonda drift tablosu olur, internetsiz de yazılır. Rank yeniden hesaplandığında bugünün satırı yalnızca değer değiştiyse güncellenir (upsert, aynı id). Silme senkronu gerekmez (satırlar silinmez; hesap silinince cascade).
+
+`source = 'manual'` bu aşamada yalnızca şemada izinli; onu yazan ekran yok (Claude'un kararı). Aynı gün birden çok kaynak varsa motor şu sırayla seçer: `device` > `manual` > `tape`.
 
 Dışa aktarma (`export_service`) iki tabloyu da içerir.
 

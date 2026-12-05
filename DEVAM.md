@@ -170,4 +170,4 @@ Modüller aynı kalıyor:
 - Kod ileride daha gelişmiş ayrı bir uygulamada yeniden kullanılacak. Bu yüzden motor ayrı saf Dart paketi (`packages/rank_engine`), ayarlar tek config nesnesinde, formül sürümlü.
 - Yaklaşım A seçildi: telefonda hesaplanan saf kural motoru, son 90 gün yeniden oynatılır.
 - Konum: Bugün'de rozet + Gidişat'ta Rank kartı, tam sayfa Rank ekranı (/rank).
-- Spec taslağı: `docs/superpowers/specs/2026-12-05-asama-6-rank-design.md`. Bağımsız okuyucu kontrolü çalıştırıldı; sonuçları işlenip kullanıcıya sorular (varsa) sorulacak, sonra spec onayı → writing-plans.
+- Spec taslağı: `docs/superpowers/specs/2026-12-05-asama-6-rank-design.md`. Bağımsız okuyucu kontrolü bitti; 3 sorusu Claude kararıyla speke işlendi (bölge set sayımı en fazla 1.0, rank_snapshots outbox ile, manual kaynağın ekranı yok). Kullanıcıya soru kalmadı. Sıradaki: kullanıcı spec onayı → writing-plans.
