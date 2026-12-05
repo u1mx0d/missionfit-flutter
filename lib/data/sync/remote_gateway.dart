@@ -10,6 +10,7 @@ const syncTables = [
   'favorite_foods',
   'tasks',
   'task_completions',
+  'weight_logs',
 ];
 
 /// Global, salt okunur katalog tabloları.

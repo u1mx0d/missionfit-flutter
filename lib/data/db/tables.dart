@@ -185,6 +185,23 @@ class TaskCompletions extends Table {
   ];
 }
 
+class WeightLogs extends Table {
+  TextColumn get id => text()();
+  TextColumn get userId => text()();
+  TextColumn get loggedOn => text()();
+  RealColumn get weightKg => real()();
+  TextColumn get createdAt => text()();
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {userId, loggedOn},
+  ];
+}
+
 // --- Katalog tabloları (global, salt okunur) ---------------------------------------------
 
 class MuscleGroups extends Table {

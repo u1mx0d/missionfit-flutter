@@ -41,12 +41,18 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('export 8 tabloyu içerir ve 2500 satırı sayfalar', () async {
+  test('export 9 tabloyu içerir ve 2500 satırı sayfalar', () async {
     remote.put('profiles', {'user_id': 'u1', 'display_name': 'Ada'});
     // Sıra karışık eklenir; sayfalar id'ye göre sıralı gelmeli.
     for (final i in [for (var i = 2499; i >= 0; i--) i]) {
       remote.put('food_entries', {'id': _id(i), 'user_id': 'u1', 'name': 'x$i'});
     }
+    remote.put('weight_logs', {
+      'id': _id(1),
+      'user_id': 'u1',
+      'logged_on': '2026-12-04',
+      'weight_kg': 78.4,
+    });
     final result = await service.exportJson();
 
     expect(result.fromLocal, isFalse);
@@ -65,6 +71,7 @@ void main() {
       'favorite_foods',
       'tasks',
       'task_completions',
+      'weight_logs',
     ]);
     final entries = tables['food_entries'] as List;
     expect(entries, hasLength(2500));
@@ -108,7 +115,7 @@ void main() {
     expect(profile['calorie_target_is_manual'], true);
     expect(profile['username'], 'alp');
     expect(profile['notification_settings'], {'enabled': true, 'task_lead_minutes': 10});
-    expect((json['tables'] as Map).keys, hasLength(8));
+    expect((json['tables'] as Map).keys, hasLength(9));
   });
 
   test('sunucu hatası (ağ dışı) yutulmaz', () async {

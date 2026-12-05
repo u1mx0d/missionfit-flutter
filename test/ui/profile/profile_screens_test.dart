@@ -11,6 +11,8 @@ import 'package:missionfit/app/known_accounts.dart';
 import 'package:missionfit/app/profile_controller.dart' hide Profile;
 import 'package:missionfit/app/providers.dart';
 import 'package:missionfit/app/theme_controller.dart';
+import 'package:missionfit/app/today_provider.dart';
+import 'package:missionfit/app/weight_providers.dart';
 import 'package:missionfit/data/auth/auth_repository.dart';
 import 'package:missionfit/data/db/database.dart';
 import 'package:missionfit/ui/profile/profile_routes.dart';
@@ -143,6 +145,7 @@ Future<_Ctx> _pump(
   ProfilesCompanion? profile,
   ExportResult? export,
   List<KnownAccount> otherKnown = const [],
+  DateTime? now,
 }) async {
   tester.view.physicalSize = const Size(800, 3000);
   tester.view.devicePixelRatio = 1;
@@ -193,6 +196,7 @@ Future<_Ctx> _pump(
       accountServiceProvider.overrideWithValue(account),
       notificationServiceProvider.overrideWithValue(notifications),
       deviceTimezoneProvider.overrideWith((ref) async => 'Europe/Berlin'),
+      if (now != null) clockProvider.overrideWithValue(() => now),
       if (export != null) exportServiceProvider.overrideWithValue(_FakeExport(export)),
     ],
   );
@@ -259,6 +263,22 @@ void main() {
       final p = await ctx.profile;
       expect(p.calorieTarget, 1800);
       expect(p.calorieTargetIsManual, isTrue);
+    });
+
+    testWidgets('saving weight writes today log', (t) async {
+      // 22:00 UTC → Europe/Istanbul (+03:00)'da 2026-12-05.
+      final ctx = await _pump(t, initial: '/profil/vucut', now: DateTime.utc(2026, 12, 4, 22, 0));
+      await t.enterText(find.byKey(const Key('weight')), '74,5');
+      await t.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await t.pumpAndSettle();
+
+      final log = await ctx.db.select(ctx.db.weightLogs).getSingle();
+      expect(log.id, WeightRepository.logId('u1', '2026-12-05'));
+      expect(log.loggedOn, '2026-12-05');
+      expect(log.weightKg, 74.5);
+
+      final p = await ctx.profile;
+      expect(p.weightKg, 74.5);
     });
   });
 

@@ -7,6 +7,7 @@ import 'package:missionfit/app/profile_controller.dart';
 import 'package:missionfit/app/providers.dart';
 import 'package:missionfit/app/task_providers.dart';
 import 'package:missionfit/app/today_provider.dart';
+import 'package:missionfit/app/weight_providers.dart';
 import 'package:missionfit/data/db/database.dart';
 import 'package:missionfit/domain/dates.dart';
 import 'package:missionfit/domain/nutrition.dart';
@@ -31,13 +32,18 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
   }
 
-  Future<void> seedProfile({int? proteinTargetG = 140, String timezone = 'Europe/Istanbul'}) => db
+  Future<void> seedProfile({
+    int? proteinTargetG = 140,
+    String timezone = 'Europe/Istanbul',
+    String weekStartsOn = 'monday',
+  }) => db
       .into(db.profiles)
       .insertOnConflictUpdate(
         ProfilesCompanion.insert(
           userId: _uid,
           weightKg: const Value(75),
           proteinTargetG: Value(proteinTargetG),
+          weekStartsOn: Value(weekStartsOn),
           timezone: Value(timezone),
           createdAt: _ts,
           updatedAt: _ts,
@@ -151,6 +157,7 @@ void main() {
     await seedDefaultTask('dt-workout', 'workout-3x', 'Antrenman yap');
     await seedDefaultTask('dt-meals', 'log-meals', 'Öğünlerini kaydet');
     await seedDefaultTask('dt-protein', 'protein-goal', 'Protein hedefine ulaş');
+    await seedDefaultTask('dt-weigh', 'weigh-in', 'Haftalık tartıl');
 
     c = ProviderContainer(
       overrides: [
@@ -281,6 +288,64 @@ void main() {
       expect(await completionsFor('t-mon'), isEmpty);
       expect(await completionsFor('t-paused'), isEmpty);
     });
+
+    test('weigh-in closes monday occurrence when weighed tuesday', () async {
+      // 2026-12-04 Cuma; haftanın Pazartesi günü 2026-11-30, Salı günü 2026-12-01.
+      await seedTask(
+        't-weigh',
+        'Haftalık tartıl',
+        defaultTaskId: 'dt-weigh',
+        startDate: '2026-11-30',
+        repeatRule: '{"type":"weekly","days":[1]}',
+      );
+      await settle();
+      expect(await completionsFor('t-weigh'), isEmpty);
+
+      await c.read(weightRepositoryProvider).log('2026-12-01', 74.5);
+      await settle();
+      expect((await completionsFor('t-weigh')).map((e) => e.localDate), ['2026-11-30']);
+    });
+
+    test('weigh-in reopens when week emptied', () async {
+      await seedTask(
+        't-weigh',
+        'Haftalık tartıl',
+        defaultTaskId: 'dt-weigh',
+        startDate: '2026-11-30',
+        repeatRule: '{"type":"weekly","days":[1]}',
+      );
+      await c.read(weightRepositoryProvider).log('2026-12-01', 74.5);
+      await settle();
+      expect((await completionsFor('t-weigh')).map((e) => e.localDate), ['2026-11-30']);
+
+      await c.read(weightRepositoryProvider).delete('2026-12-01');
+      await settle();
+      expect(await completionsFor('t-weigh'), isEmpty);
+
+      // Elle işaretlenen tamamlama hafta boşaldığında da korunur.
+      await AutoTaskSync.markManual(sp, c.read(taskRepositoryProvider), 't-weigh', '2026-11-30');
+      await settle();
+      await c.read(weightRepositoryProvider).log('2026-12-01', 74.5);
+      await settle();
+      await c.read(weightRepositoryProvider).delete('2026-12-01');
+      await settle();
+      expect((await completionsFor('t-weigh')).map((e) => e.localDate), ['2026-11-30']);
+    });
+
+    test('weigh-in hafta başlangıcı Pazar seçiliyse Pazar tartısını sayar', () async {
+      await seedProfile(weekStartsOn: 'sunday');
+      // 2026-12-04 Cuma; Pazar başlangıçlı haftanın başı 2026-11-29 (Pazar).
+      await seedTask(
+        't-weigh',
+        'Haftalık tartıl',
+        defaultTaskId: 'dt-weigh',
+        startDate: '2026-11-29',
+        repeatRule: '{"type":"weekly","days":[7]}',
+      );
+      await c.read(weightRepositoryProvider).log('2026-11-29', 74.0);
+      await settle();
+      expect((await completionsFor('t-weigh')).map((e) => e.localDate), ['2026-11-29']);
+    });
   });
 
   group('autoTaskProgressProvider', () {
@@ -288,6 +353,7 @@ void main() {
       await seedTask('t-workout', 'Antrenman yap', defaultTaskId: 'dt-workout');
       await seedTask('t-meals', 'Öğünlerini kaydet', defaultTaskId: 'dt-meals');
       await seedTask('t-protein', 'Protein', defaultTaskId: 'dt-protein');
+      await seedTask('t-weigh', 'Tartıl', defaultTaskId: 'dt-weigh');
       await seedTask('t-manual', 'Su iç');
       await seedTask('t-paused', 'Pasif', defaultTaskId: 'dt-meals', isActive: false);
 
@@ -304,6 +370,12 @@ void main() {
         c.read(autoTaskProgressProvider('t-protein')),
         const AutoProgress(met: false, value: 92, target: 140, label: '92 / 140 g'),
       );
+      expect(c.read(autoTaskProgressProvider('t-weigh')), const AutoProgress(met: false));
+
+      await c.read(weightRepositoryProvider).log('2026-12-01', 74.2);
+      await settle();
+      expect(c.read(autoTaskProgressProvider('t-weigh')), const AutoProgress(met: true));
+
       expect(c.read(autoTaskProgressProvider('t-manual')), isNull);
       expect(c.read(autoTaskProgressProvider('t-paused')), isNull);
       expect(c.read(autoTaskProgressProvider('yok')), isNull);

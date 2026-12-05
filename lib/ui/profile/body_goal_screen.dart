@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/profile_controller.dart';
 import '../../app/today_provider.dart';
+import '../../app/weight_providers.dart';
 import '../../domain/calories.dart';
 import '../../domain/format.dart';
 import '../../domain/onboarding_rules.dart';
@@ -119,7 +120,13 @@ class _BodyFormState extends ConsumerState<_BodyForm> {
     final h = validateHeight(_height.text);
     if (h != null) next['height'] = h;
     final w = parseWeightInUnit(_weight.text, _unit);
-    if (w.message != null) next['weight'] = w.message!;
+    if (w.message != null) {
+      next['weight'] = w.message!;
+    } else if (w.kg != null && w.kg! > WeightRepository.maxWeightKg) {
+      next['weight'] = _unit == WeightUnit.kg
+          ? 'Kilo 30-300 kg arasında olmalı.'
+          : 'Kilo 67-661 lb arasında olmalı.';
+    }
     final y = validateBirthYear(_birthYear.text, _year);
     if (y.message != null) next['birthYear'] = y.message!;
     if (_sex == null || _activity == null || _goal == null) next['form'] = 'Tüm seçimleri yap.';
@@ -133,12 +140,12 @@ class _BodyFormState extends ConsumerState<_BodyForm> {
     if (next.isNotEmpty) return;
 
     setState(() => _busy = true);
+    final weightChanged = w.kg != widget.profile.weightKg;
     final ok = await saveProfile(
       context,
       ref,
       (p) => p.copyWith(
         heightCm: parseDecimal(_height.text),
-        weightKg: w.kg,
         birthYear: y.year,
         sex: _sex,
         activityLevel: _activity,
@@ -147,6 +154,18 @@ class _BodyFormState extends ConsumerState<_BodyForm> {
         calorieTargetIsManual: _manual,
       ),
     );
+    if (!mounted) return;
+    if (ok && weightChanged) {
+      try {
+        final today = ref.read(todayProvider).date;
+        await ref.read(weightRepositoryProvider).log(today, w.kg!);
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _busy = false);
+        showSnack(context, profileSaveErrorMessage(e));
+        return;
+      }
+    }
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {

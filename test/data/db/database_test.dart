@@ -29,16 +29,16 @@ void main() {
     updatedAt: ts,
   );
 
-  test('bellekte açılır ve 19 tablo oluşur', () async {
-    // Sunucu şemasından 15 tablo + outboxOps + syncCursors + yalnızca yerel
-    // activeWorkoutPlans + restMemory = 19 uygulama tablosu.
+  test('bellekte açılır ve 20 tablo oluşur', () async {
+    // Sunucu şemasından 16 tablo + outboxOps + syncCursors + yalnızca yerel
+    // activeWorkoutPlans + restMemory = 20 uygulama tablosu.
     final rows = await db
         .customSelect(
           "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
         )
         .get();
-    expect(rows.length, 19);
-    expect(db.allTables.length, 19);
+    expect(rows.length, 20);
+    expect(db.allTables.length, 20);
   });
 
   test('foodEntries upsert aynı id ile ikinci kayıt oluşturmaz', () async {
@@ -100,11 +100,24 @@ void main() {
               updatedAt: ts,
             ),
           );
+      await db
+          .into(db.weightLogs)
+          .insert(
+            WeightLogsCompanion.insert(
+              id: 'w1',
+              userId: uid,
+              loggedOn: '2026-11-18',
+              weightKg: 75.5,
+              createdAt: ts,
+              updatedAt: ts,
+            ),
+          );
 
       await db.clearAllUserData();
 
       expect(await db.select(db.restMemory).get(), isEmpty);
       expect(await db.select(db.activeWorkoutPlans).get(), isEmpty);
+      expect(await db.select(db.weightLogs).get(), isEmpty);
 
       expect(await db.select(db.foodEntries).get(), isEmpty);
       expect(await db.select(db.outboxOps).get(), isEmpty);
@@ -224,6 +237,7 @@ void main() {
         );
     await v3.customStatement('DROP TABLE active_workout_plans');
     await v3.customStatement('DROP TABLE rest_memory');
+    await v3.customStatement('DROP TABLE weight_logs');
     await v3.customStatement('ALTER TABLE profiles DROP COLUMN protein_target_g');
     await v3.customStatement('ALTER TABLE profiles DROP COLUMN carb_target_g');
     await v3.customStatement('ALTER TABLE profiles DROP COLUMN fat_target_g');
@@ -251,7 +265,7 @@ void main() {
     expect(await migrated.select(migrated.activeWorkoutPlans).get(), hasLength(1));
     expect(await migrated.select(migrated.restMemory).get(), hasLength(1));
     final version = await migrated.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 5);
+    expect(version.read<int>('user_version'), 6);
   });
 
   test('v4 veritabanı v5e göçer, satır korunur ve makro sütunları null olur', () async {
@@ -301,6 +315,42 @@ void main() {
     expect(row.carbTargetG, isNull);
     expect(row.fatTargetG, isNull);
     final version = await migrated.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 5);
+    expect(version.read<int>('user_version'), 6);
+  });
+
+  test('v5 veritabanı v6ya göçer, satırlar korunur ve weight_logs oluşur', () async {
+    final dir = Directory.systemTemp.createTempSync('mf_mig6');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/v5.sqlite');
+    final v5 = AppDatabase.forTesting(NativeDatabase(file));
+    await v5
+        .into(v5.profiles)
+        .insert(ProfilesCompanion.insert(userId: uid, createdAt: ts, updatedAt: ts));
+    await v5.customStatement('DROP TABLE weight_logs');
+    await v5.customStatement('PRAGMA user_version = 5');
+    await v5.close();
+
+    final migrated = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(migrated.close);
+    final profile = await migrated.select(migrated.profiles).getSingle();
+    expect(profile.userId, uid);
+
+    await migrated
+        .into(migrated.weightLogs)
+        .insert(
+          WeightLogsCompanion.insert(
+            id: 'w1',
+            userId: uid,
+            loggedOn: '2026-12-05',
+            weightKg: 76.4,
+            createdAt: ts,
+            updatedAt: ts,
+          ),
+        );
+    final log = await migrated.select(migrated.weightLogs).getSingle();
+    expect(log.loggedOn, '2026-12-05');
+    expect(log.weightKg, 76.4);
+    final version = await migrated.customSelect('PRAGMA user_version').getSingle();
+    expect(version.read<int>('user_version'), 6);
   });
 }

@@ -590,4 +590,37 @@ void main() {
       expect(r.dropped, 1);
     });
   });
+
+  group('weight_logs senkronu', () {
+    test('push, pull ve deletions weight_logs satırlarını eşitler', () async {
+      await outbox.enqueue(
+        upsertOp('w1', 'weight_logs', {
+          'id': uid(1),
+          'user_id': user,
+          'logged_on': '2026-12-04',
+          'weight_kg': 78.4,
+          // Gerçek sunucu damgalar; sahte sunucu yükü olduğu gibi saklar.
+          'created_at': '2026-12-04T08:00:00+00:00',
+        }),
+      );
+      remote.put('weight_logs', {
+        'id': uid(2),
+        'user_id': user,
+        'logged_on': '2026-12-03',
+        'weight_kg': 79.1,
+        'created_at': '2026-12-03T08:00:00+00:00',
+      });
+
+      final r1 = await engine.syncNow();
+      expect(r1.pushed, 1);
+      expect(r1.pulled, 2); // uid(1) sunucu kopyası + uid(2)
+      expect(remote.sent, ['weight_logs.upsert:${uid(1)}']);
+      expect(await db.select(db.weightLogs).get(), hasLength(2));
+
+      remote.serverDelete('weight_logs', uid(2));
+      await engine.pull();
+      final remaining = await db.select(db.weightLogs).get();
+      expect(remaining.map((r) => r.id), [uid(1)]);
+    });
+  });
 }

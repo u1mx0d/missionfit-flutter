@@ -5,10 +5,12 @@ import '../data/tasks/task_repository.dart';
 import '../domain/auto_tasks.dart';
 import '../domain/dates.dart';
 import '../domain/tasks.dart';
+import '../domain/week.dart';
 import 'food_providers.dart';
 import 'profile_controller.dart';
 import 'providers.dart';
 import 'today_provider.dart';
+import 'weight_providers.dart';
 import 'workout_providers.dart';
 
 // UI katmanı veri katmanını içe aktaramaz; sorgu, depo ve otomatik görev modelleri buradan açılır.
@@ -91,7 +93,12 @@ final autoTaskProgressProvider = Provider.family<AutoProgress?, String>((ref, ta
       );
       return autoProgressFor(kind, AutoTaskSignals(proteinGrams: protein, proteinTargetG: target));
     case AutoKind.weighIn:
-      // Tartı verisi Task 5'te bağlanır.
-      return null;
+      final entries = ref.watch(weightEntriesProvider).value;
+      if (entries == null) return null;
+      final weekStartsOn =
+          ref.watch(profileProvider.select((p) => p.value?.weekStartsOn)) ?? WeekStartsOn.monday;
+      final week = weekWindowForDate(today, weekStartsOn);
+      final weighed = entries.any((e) => isInWindow(e.date, week));
+      return autoProgressFor(kind, AutoTaskSignals(weighedThisWeek: weighed));
   }
 });

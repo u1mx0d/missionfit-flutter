@@ -20,6 +20,7 @@ part 'database.g.dart';
     FavoriteFoods,
     Tasks,
     TaskCompletions,
+    WeightLogs,
     MuscleGroups,
     Exercises,
     ExerciseMuscles,
@@ -57,7 +58,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -89,6 +90,9 @@ class AppDatabase extends _$AppDatabase {
         // sonraki çekme profili baştan alır.
         await (delete(syncCursors)..where((c) => c.targetTable.equals('profiles'))).go();
       }
+      if (from < 6) {
+        await m.createTable(weightLogs);
+      }
     },
   );
 
@@ -97,6 +101,7 @@ class AppDatabase extends _$AppDatabase {
     final List<TableInfo<Table, Object?>> all = [
       activeWorkoutPlans,
       restMemory,
+      weightLogs,
       taskCompletions,
       tasks,
       favoriteFoods,

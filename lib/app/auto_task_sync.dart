@@ -4,13 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/auto_tasks.dart';
-import '../domain/dates.dart';
 import '../domain/nutrition.dart';
 import '../domain/tasks.dart';
+import '../domain/week.dart';
 import 'food_providers.dart';
 import 'profile_controller.dart';
 import 'task_providers.dart';
 import 'today_provider.dart';
+import 'weight_providers.dart';
 import 'workout_providers.dart';
 
 /// Elle tamamlanan otomatik görevler için yerel `SharedPreferences` anahtar ön eki.
@@ -29,6 +30,8 @@ class AutoSyncSnapshot {
     this.proteinGrams,
     this.proteinTargetG,
     this.proteinReady = false,
+    this.weighedThisWeek,
+    this.week,
   });
 
   final List<TaskItem> tasks;
@@ -38,8 +41,10 @@ class AutoSyncSnapshot {
   final double? proteinGrams;
   final int? proteinTargetG;
   final bool proteinReady;
+  final bool? weighedThisWeek;
+  final WeekWindow? week;
 
-  /// İlgili türün ölçüm akışı hazırsa bugünkü koşulun sağlanıp sağlanmadığını döner;
+  /// İlgili türün ölçüm akışı hazırsa koşulun sağlanıp sağlanmadığını döner;
   /// henüz hazır değilse `null` döner (mevcut tamamlama korunur).
   bool? metFor(AutoKind kind) => switch (kind) {
     AutoKind.workout =>
@@ -60,8 +65,13 @@ class AutoSyncSnapshot {
               AutoKind.protein,
               AutoTaskSignals(proteinGrams: proteinGrams ?? 0, proteinTargetG: proteinTargetG),
             ).met,
-    // Tartı sinyali Task 5'te (WeightRepository) bağlanır; o zamana dek mevcut durum korunur.
-    AutoKind.weighIn => null,
+    AutoKind.weighIn =>
+      weighedThisWeek == null
+          ? null
+          : autoProgressFor(
+              AutoKind.weighIn,
+              AutoTaskSignals(weighedThisWeek: weighedThisWeek!),
+            ).met,
   };
 }
 
@@ -132,26 +142,34 @@ class AutoTaskSync {
     final snapshot = _readSnapshot();
     if (snapshot == null || _disposed) return;
 
-    final doneToday = {
-      for (final c in snapshot.completions)
-        if (c.localDate == _today) c.taskId,
-    };
+    final doneSet = {for (final c in snapshot.completions) '${c.taskId}|${c.localDate}'};
 
     for (final item in snapshot.tasks) {
       if (_disposed) return;
       final kind = autoKindForSlug(item.defaultSlug);
-      if (kind == null || !occursOn(item.def, _today)) continue;
+      if (kind == null) continue;
 
       final met = snapshot.metFor(kind);
       if (met == null) continue;
 
-      final isDone = doneToday.contains(item.def.id);
-      if (met && !isDone) {
-        await _repo.setCompleted(item.def.id, _today, completed: true);
-      } else if (!met && isDone) {
-        final isManual = _prefs.getBool(autoTaskManualKey(item.def.id, _today)) ?? false;
-        if (!isManual) {
-          await _repo.setCompleted(item.def.id, _today, completed: false);
+      final dates = kind == AutoKind.weighIn
+          ? [
+              // Yalnız bugüne kadarki oluşumlar; ileriki gün kendi gününde kapanır.
+              for (final d in snapshot.week?.days ?? const <LocalDate>[])
+                if (d.compareTo(_today) <= 0 && occursOn(item.def, d)) d,
+            ]
+          : [if (occursOn(item.def, _today)) _today];
+
+      for (final date in dates) {
+        if (_disposed) return;
+        final isDone = doneSet.contains('${item.def.id}|$date');
+        if (met && !isDone) {
+          await _repo.setCompleted(item.def.id, date, completed: true);
+        } else if (!met && isDone) {
+          final isManual = _prefs.getBool(autoTaskManualKey(item.def.id, date)) ?? false;
+          if (!isManual) {
+            await _repo.setCompleted(item.def.id, date, completed: false);
+          }
         }
       }
     }
@@ -166,13 +184,25 @@ AutoSyncSnapshot? _readSyncSnapshot(Ref ref, LocalDate today) {
     return null;
   }
 
+  final profileAsync = ref.read(profileProvider);
+  final weekStartsOn = profileAsync.value?.weekStartsOn ?? WeekStartsOn.monday;
+  final week = weekWindowForDate(today, weekStartsOn);
+
   final tasks = tasksAsync.value;
   var hasWorkoutTask = false;
   var hasMealsTask = false;
   var hasProteinTask = false;
+  var hasWeighInTask = false;
   for (final t in tasks) {
+    final kind = autoKindForSlug(t.defaultSlug);
+    if (kind == AutoKind.weighIn) {
+      if (week.days.any((d) => d.compareTo(today) <= 0 && occursOn(t.def, d))) {
+        hasWeighInTask = true;
+      }
+      continue;
+    }
     if (!occursOn(t.def, today)) continue;
-    switch (autoKindForSlug(t.defaultSlug)) {
+    switch (kind) {
       case AutoKind.workout:
         hasWorkoutTask = true;
       case AutoKind.meals:
@@ -207,7 +237,6 @@ AutoSyncSnapshot? _readSyncSnapshot(Ref ref, LocalDate today) {
       }
       if (hasProteinTask) {
         final target = ref.read(macroTargetsProvider).protein;
-        final profileAsync = ref.read(profileProvider);
         if (target != null || profileAsync is AsyncData<Profile?>) {
           proteinReady = true;
           proteinTargetG = target;
@@ -220,6 +249,14 @@ AutoSyncSnapshot? _readSyncSnapshot(Ref ref, LocalDate today) {
     }
   }
 
+  bool? weighedThisWeek;
+  if (hasWeighInTask && (profileAsync.hasValue || !profileAsync.isLoading)) {
+    final weightsAsync = ref.read(weightEntriesProvider);
+    if (weightsAsync is AsyncData<List<WeightEntry>>) {
+      weighedThisWeek = weightsAsync.value.any((e) => isInWindow(e.date, week));
+    }
+  }
+
   return AutoSyncSnapshot(
     tasks: tasks,
     completions: completionsAsync.value,
@@ -228,6 +265,8 @@ AutoSyncSnapshot? _readSyncSnapshot(Ref ref, LocalDate today) {
     proteinGrams: proteinGrams,
     proteinTargetG: proteinTargetG,
     proteinReady: proteinReady,
+    weighedThisWeek: weighedThisWeek,
+    week: week,
   );
 }
 
@@ -254,6 +293,7 @@ final autoTaskSyncProvider = Provider<void>((ref) {
   ref.listen(completedSessionCountProvider(today), (_, _) => trigger());
   ref.listen(profileProvider, (_, _) => trigger());
   ref.listen(macroTargetsProvider, (_, _) => trigger());
+  ref.listen(weightEntriesProvider, (_, _) => trigger());
 
   // İlk eşitleme sağlayıcı kurulurken ertelenir.
   Future.microtask(() {

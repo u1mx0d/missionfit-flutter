@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/calories.dart';
-import '../domain/dates.dart' show isValidTimeZone;
+import '../domain/dates.dart' show isValidTimeZone, localDateInZone;
 import '../domain/notification_settings.dart';
 import '../domain/training_style.dart';
 import '../domain/units.dart';
@@ -10,6 +10,7 @@ import '../ui/theme/mf_theme.dart';
 import 'profile_controller.dart';
 import 'providers.dart';
 import 'today_provider.dart';
+import 'weight_providers.dart';
 
 /// Onboarding sonunda profile yazılacak değerler (kilo her zaman kg).
 class OnboardingData {
@@ -66,7 +67,8 @@ final onboardingSaverProvider = Provider<OnboardingSaver>((ref) {
   return (data) async {
     final userId = ref.read(signedInUserIdProvider);
     if (userId == null) throw StateError('Oturum yok');
-    final consentedAt = ref.read(clockProvider)().toUtc().toIso8601String();
+    final now = ref.read(clockProvider)();
+    final consentedAt = now.toUtc().toIso8601String();
     // Cihaz saat dilimi geçerliyse yazılır; değilse profildeki (varsayılan Europe/Istanbul) kalır.
     String? device;
     try {
@@ -75,35 +77,40 @@ final onboardingSaverProvider = Provider<OnboardingSaver>((ref) {
       device = null;
     }
     final zone = device != null && isValidTimeZone(device) ? device : null;
-    await ref
-        .read(profileRepositoryProvider)
-        .update(
-          userId,
-          (p) => p.copyWith(
-            birthYear: data.birthYear,
-            sex: data.sex,
-            heightCm: data.heightCm,
-            weightKg: data.weightKg,
-            units: data.units,
-            activityLevel: data.activityLevel,
-            goal: data.goal,
-            calorieTarget: data.calorieTarget,
-            calorieTargetIsManual: false,
-            consentedAt: consentedAt,
-            onboardingCompleted: true,
-            theme: data.themeMode,
-            themeFamily: data.themeFamily,
-            accentColor: data.accent,
-            notificationSettings: data.notificationSettings,
-            trainingStyle: data.trainingStyle,
-            sideStyles: data.sideStyles,
-            trainingLevel: data.trainingLevel,
-            goalMoves: data.goalMoves,
-            focusAreas: data.focusAreas,
-            displayName: data.displayName ?? p.displayName,
-            timezone: zone ?? p.timezone,
-          ),
-        );
+    String? savedTimezone;
+    await ref.read(profileRepositoryProvider).update(userId, (p) {
+      savedTimezone = zone ?? p.timezone;
+      return p.copyWith(
+        birthYear: data.birthYear,
+        sex: data.sex,
+        heightCm: data.heightCm,
+        weightKg: data.weightKg,
+        units: data.units,
+        activityLevel: data.activityLevel,
+        goal: data.goal,
+        calorieTarget: data.calorieTarget,
+        calorieTargetIsManual: false,
+        consentedAt: consentedAt,
+        onboardingCompleted: true,
+        theme: data.themeMode,
+        themeFamily: data.themeFamily,
+        accentColor: data.accent,
+        notificationSettings: data.notificationSettings,
+        trainingStyle: data.trainingStyle,
+        sideStyles: data.sideStyles,
+        trainingLevel: data.trainingLevel,
+        goalMoves: data.goalMoves,
+        focusAreas: data.focusAreas,
+        displayName: data.displayName ?? p.displayName,
+        timezone: savedTimezone,
+      );
+    });
+    // Profil satırı oluştuktan/güncellendikten sonra bugünün başlangıç tartısı yazılır.
+    if (data.weightKg >= WeightRepository.minWeightKg &&
+        data.weightKg <= WeightRepository.maxWeightKg) {
+      final today = localDateInZone(now, savedTimezone ?? defaultTimeZone);
+      await ref.read(weightRepositoryProvider).log(today, data.weightKg);
+    }
     await ref.read(sharedPreferencesProvider).setBool(onboardedFlagKey(userId), true);
     ref.invalidate(onboardedProvider);
   };

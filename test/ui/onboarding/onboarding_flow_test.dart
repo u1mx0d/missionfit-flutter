@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:missionfit/app/profile_controller.dart';
 import 'package:missionfit/app/providers.dart';
 import 'package:missionfit/app/theme_controller.dart';
+import 'package:missionfit/app/weight_providers.dart';
 import 'package:missionfit/data/db/database.dart';
 import 'package:missionfit/data/sync/outbox.dart';
 import 'package:missionfit/ui/components/athlete_card.dart';
@@ -366,7 +367,10 @@ void main() {
     expect(p.displayName, 'Ali Kaya');
     expect(p.username, 'sporcu');
     expect(h.repo.calls, isNot(contains(startsWith('upload'))));
-    expect(await OutboxRepository(h.db).pending(), hasLength(1));
+    expect(await OutboxRepository(h.db).pending(), hasLength(2));
+    final log = await h.db.select(h.db.weightLogs).getSingle();
+    expect(log.weightKg, 80.5);
+    expect(log.id, WeightRepository.logId('u1', log.loggedOn));
     expect(h.container.read(sharedPreferencesProvider).getBool('onboarded.u1'), isTrue);
     expect(h.router.routerDelegate.currentConfiguration.uri.path, '/bugun');
     expect(find.text('BUGUN-EKRANI'), findsOneWidget);
@@ -702,10 +706,12 @@ void main() {
       expect(jsonDecode(p.goalMoves!), ['muscle_up']);
       expect(jsonDecode(p.focusAreas!), ['push']);
       final pending = await OutboxRepository(h.db).pending();
-      expect(pending, hasLength(1));
-      expect(pending.single.payload, containsPair('training_style', 'calisthenics'));
-      expect(pending.single.payload, containsPair('side_styles', ['functional']));
-      expect(pending.single.payload, containsPair('goal_moves', ['muscle_up']));
+      expect(pending, hasLength(2));
+      final profileOp = pending.firstWhere((op) => op.type == 'profiles.upsert');
+      expect(profileOp.payload, containsPair('training_style', 'calisthenics'));
+      expect(profileOp.payload, containsPair('side_styles', ['functional']));
+      expect(profileOp.payload, containsPair('goal_moves', ['muscle_up']));
+      expect(pending.where((op) => op.type == 'weight_logs.upsert'), hasLength(1));
     });
 
     testWidgets('Şimdilik atla: hedef ve alan boş kaydedilir', (tester) async {
