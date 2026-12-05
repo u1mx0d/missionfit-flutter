@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/food_providers.dart';
 import '../../app/profile_controller.dart';
+import '../../app/tip_providers.dart';
 import '../../app/today_provider.dart';
 import '../../domain/date_labels.dart';
 import '../../domain/greeting.dart';
@@ -16,6 +17,7 @@ import 'gidisat_header.dart';
 import 'today_calorie_block.dart';
 import 'today_goal_card.dart';
 import 'today_tasks_row.dart';
+import 'today_tip_card.dart';
 import 'today_weight_card.dart';
 import 'today_workout_row.dart';
 
@@ -72,6 +74,7 @@ class TodayScreen extends ConsumerWidget {
         ? '$greetingBase, $displayName'
         : greetingBase;
     final t = mf(context);
+    final hasTip = ref.watch(todayTipProvider.select((tip) => tip != null));
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -109,6 +112,10 @@ class TodayScreen extends ConsumerWidget {
                   onAddMeal: (meal) => unawaited(_openAddMeal(context, ref, meal)),
                   onSetTarget: () => GoRouter.maybeOf(context)?.push('/profil/vucut'),
                 ),
+                if (hasTip) ...[
+                  const SizedBox(height: 12),
+                  TodayTipCard(onAddMeal: (meal) => unawaited(_openAddMeal(context, ref, meal))),
+                ],
                 const SizedBox(height: 14),
                 const TodayWorkoutRow(),
                 const SizedBox(height: 14),

@@ -250,11 +250,7 @@ void main() {
   });
 
   testWidgets('no goals empty state', (t) async {
-    await _pumpCard(
-      t,
-      withRouter: true,
-      profile: _profile(goalMoves: const []),
-    );
+    await _pumpCard(t, withRouter: true, profile: _profile(goalMoves: const []));
 
     expect(find.text('Hedef hareket seçersen ilerlemeni burada görürsün.'), findsOneWidget);
     expect(find.text('Hedef seç'), findsOneWidget);

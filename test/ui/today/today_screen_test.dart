@@ -9,6 +9,7 @@ import 'package:missionfit/app/food_providers.dart';
 import 'package:missionfit/app/goal_providers.dart';
 import 'package:missionfit/app/profile_controller.dart';
 import 'package:missionfit/app/task_providers.dart';
+import 'package:missionfit/app/tip_providers.dart';
 import 'package:missionfit/app/today_provider.dart';
 import 'package:missionfit/app/weight_providers.dart';
 import 'package:missionfit/app/workout_providers.dart';
@@ -251,6 +252,7 @@ Future<(ProviderContainer, GoRouter?, _MutableToday)> _pump(
       burnedKcalProvider.overrideWith((ref, date) => date == _todayDate ? burned : 0.0),
       goalExerciseNamesProvider.overrideWith((ref) => Stream.value(const {})),
       goalProgressProvider.overrideWith((ref, key) => null),
+      todayTipProvider.overrideWithValue(null),
       autoTaskSyncProvider.overrideWith((ref) {}),
       taskRemindersSyncProvider.overrideWith((ref) {}),
     ],

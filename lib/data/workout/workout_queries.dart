@@ -402,13 +402,21 @@ class WorkoutQueries {
     ];
   }
 
-  /// Verilen slug'ların Türkçe adları (katalogda yoksa eşlemede yer almaz).
-  Future<Map<String, String>> exerciseNamesBySlugs(Iterable<String> slugs) async {
+  Future<List<Exercise>> _exercisesBySlugs(Iterable<String> slugs) {
     final slugSet = slugs.toSet();
-    if (slugSet.isEmpty) return const {};
-    final rows = await (_db.select(_db.exercises)..where((e) => e.slug.isIn(slugSet))).get();
-    return {for (final e in rows) e.slug: e.nameTr};
+    if (slugSet.isEmpty) return Future.value(const []);
+    return (_db.select(_db.exercises)..where((e) => e.slug.isIn(slugSet))).get();
   }
+
+  /// Verilen slug'ların Türkçe adları (katalogda yoksa eşlemede yer almaz).
+  Future<Map<String, String>> exerciseNamesBySlugs(Iterable<String> slugs) async => {
+    for (final e in await _exercisesBySlugs(slugs)) e.slug: e.nameTr,
+  };
+
+  /// Verilen slug'ların hareket kimlikleri (katalogda yoksa eşlemede yer almaz).
+  Future<Map<String, String>> exerciseIdsBySlugs(Iterable<String> slugs) async => {
+    for (final e in await _exercisesBySlugs(slugs)) e.slug: e.id,
+  };
 
   /// Verilen slug'ların Türkçe adlarını izler (katalog senkronuyla güncellenir).
   Stream<Map<String, String>> watchExerciseNamesBySlugs(Iterable<String> slugs) {

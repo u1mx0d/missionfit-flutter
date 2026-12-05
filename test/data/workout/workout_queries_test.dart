@@ -974,4 +974,27 @@ void main() {
       expect(await q.exerciseNamesBySlugs(const []), isEmpty);
     });
   });
+
+  group('exerciseIdsBySlugs', () {
+    test('katalogdaki slugların hareket kimliğini döner, olmayanları atlar', () async {
+      await db
+          .into(db.exercises)
+          .insert(
+            ExercisesCompanion.insert(
+              id: 'ex-1',
+              slug: 'pike-push-up',
+              nameTr: 'Pike şınav',
+              nameEn: 'Pike Push-Up',
+              equipment: 'bodyweight',
+              type: 'strength',
+              tracking: 'reps',
+              metValue: 5,
+              createdAt: ts,
+            ),
+          );
+      final ids = await q.exerciseIdsBySlugs(['pike-push-up', 'pushup', 'yok']);
+      expect(ids, {'pike-push-up': 'ex-1', 'pushup': 'pushup'});
+      expect(await q.exerciseIdsBySlugs(const []), isEmpty);
+    });
+  });
 }
