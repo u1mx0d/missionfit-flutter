@@ -54,7 +54,7 @@ class SyncEngine {
   /// Sunucu kataloğu değişince (yeni yemek, egzersiz…) artırılır: işaretçideki sürüm
   /// farklıysa katalog 7 gün beklemeden yeniden indirilir.
   /// 2: 2026-11-28 ek yemek kataloğu (226 yemek).
-  static const catalogVersion = '2';
+  static const catalogVersion = '3';
 
   /// sqlite'ta metin olarak saklanan jsonb sütunları.
   static const _jsonColumns = {'notification_settings', 'repeat_rule'};
