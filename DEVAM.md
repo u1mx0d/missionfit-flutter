@@ -149,3 +149,8 @@ Modüller aynı kalıyor:
 - "Haftalık tartıl" otomatik değil: kilo geçmişi tablosu yok.
 - Görev 8: telefonda denendi, hepsi çalışıyor (2026-12-05). Görevler aşaması bitti, push edildi.
 - Ertelenen küçük: çok büyük sistem yazısında alt bar hapı taşabilir.
+
+## 2026-12-05: Aşama 5 (Bugün ekranı + akıllı içerik) tasarımı (KALDIĞIN YER)
+- Kullanıcı: Bugün ekranı "fazla basit, profesyonel değil". Üstte kalori (**halka**, kullanıcı seçti), altında öneri, antrenman, görevler; kaydırınca "Gidişat": kilo eğrisi + hedef hareket ilerlemesi. Yaklaşım A seçildi (calisthenics hareketleri kataloğa eklenir; katalogda handstand/L-sit/muscle-up yoktu).
+- Spec `docs/superpowers/specs/2026-12-05-asama-5-bugun-akilli-design.md` (**onay bekliyor**). Görsel taslak: https://claude.ai/artifact/37FbruoW2EKyFyH42vvr27
+- Onaydan sonra: superpowers:writing-plans.
