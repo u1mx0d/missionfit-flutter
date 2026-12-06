@@ -43,6 +43,7 @@ void main() {
     c = ProviderContainer(
       overrides: [
         databaseProvider.overrideWithValue(db),
+        rankDataReadyProvider.overrideWithValue(true),
         signedInUserIdProvider.overrideWithValue(_uid),
         clockProvider.overrideWithValue(() => now),
         // Uzak çekme olmadan yerel profil deposu (Supabase istemcisi testte yok).
@@ -222,5 +223,44 @@ void main() {
     expect(after.body!, greaterThan(0));
     expect(after.latestBody, isNotNull);
     expect(after.latestBody!.bodyFatPct, 14.0);
+  });
+
+  test('no snapshot before data ready', () async {
+    c.dispose(); // kurulumdaki (hazır) konteyner aynı veritabanına yazmasın
+    final notReady = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        rankDataReadyProvider.overrideWithValue(false),
+        signedInUserIdProvider.overrideWithValue(_uid),
+        clockProvider.overrideWithValue(() => now),
+        profileRepositoryProvider.overrideWithValue(
+          ProfileRepository(db, outbox, clock: () => now),
+        ),
+        todayProvider.overrideWith(() => _FakeToday(const Today(date: '2026-12-04', minutes: 600))),
+      ],
+    );
+    addTearDown(notReady.dispose);
+    notReady.listen(rankResultProvider, (_, _) {});
+    await seedProfile();
+    await settle();
+    await notReady.read(rankResultProvider.future);
+    await settle();
+    expect(await db.select(db.rankSnapshots).get(), isEmpty);
+  });
+
+  test('device synced once counts as ready', () async {
+    final fresh = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        signedInUserIdProvider.overrideWithValue(_uid),
+      ],
+    );
+    addTearDown(fresh.dispose);
+    expect(await fresh.read(deviceSyncedOnceProvider.future), isFalse);
+    await db
+        .into(db.syncCursors)
+        .insert(SyncCursorsCompanion.insert(targetTable: 'rank_snapshots', cursor: ''));
+    fresh.invalidate(deviceSyncedOnceProvider);
+    expect(await fresh.read(deviceSyncedOnceProvider.future), isTrue);
   });
 }

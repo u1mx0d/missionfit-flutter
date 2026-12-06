@@ -58,6 +58,8 @@ class _TodayRankCardState extends ConsumerState<TodayRankCard> {
   void _handleResult(RankResult result) {
     final userId = ref.read(signedInUserIdProvider);
     if (userId == null) return;
+    // Veri henüz inmediyse (yeni cihaz) geçici düşük puan kaydedilmez ve kutlanmaz.
+    if (!ref.read(rankDataReadyProvider)) return;
     final currentIndex = result.general.index;
     if (_lastUserId == userId && _lastHandledIndex == currentIndex) return;
     _lastUserId = userId;
@@ -93,6 +95,10 @@ class _TodayRankCardState extends ConsumerState<TodayRankCard> {
     ref.listen<AsyncValue<RankResult>>(rankResultProvider, (_, next) {
       final result = next.value;
       if (result != null) _handleResult(result);
+    });
+    ref.listen<bool>(rankDataReadyProvider, (_, ready) {
+      final result = ref.read(rankResultProvider).value;
+      if (ready && result != null) _handleResult(result);
     });
     ref.listen<String?>(signedInUserIdProvider, (_, _) {
       final result = ref.read(rankResultProvider).value;

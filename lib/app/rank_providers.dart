@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rank_engine/rank_engine.dart';
 
 import '../data/body/measurement_repository.dart';
+import '../data/sync/remote_gateway.dart' show syncTables;
 import '../data/rank/rank_snapshot_repository.dart';
 import '../domain/calories.dart';
 import '../domain/dates.dart';
 import '../domain/muscle_coverage.dart';
 import 'food_providers.dart';
 import 'profile_controller.dart';
+import 'session_controller.dart';
 import 'providers.dart';
 import 'today_provider.dart';
 import 'weight_providers.dart';
@@ -72,6 +74,26 @@ final foodDataVersionProvider = StreamProvider<int>((ref) async* {
   await for (final _ in ref.watch(foodQueriesProvider).watchFoodDataChanges()) {
     yield ++version;
   }
+});
+
+/// Bu cihazda en az bir kez tam senkron çekmesi bitti mi: son senkron tablosunun imleci
+/// yalnızca önceki tüm tablolar çekildikten sonra yazılır.
+final deviceSyncedOnceProvider = FutureProvider<bool>((ref) async {
+  ref.watch(sessionControllerProvider.select((s) => s.initialPullDone));
+  final db = ref.watch(databaseProvider);
+  final row = await (db.select(
+    db.syncCursors,
+  )..where((c) => c.targetTable.equals(syncTables.last))).getSingleOrNull();
+  return row != null;
+});
+
+/// Rank verisi güvenilir mi: bu oturumda ilk çekme bitti ya da cihaz daha önce tam senkron
+/// oldu. Değilse (yeni cihaz, veri henüz inmedi) snapshot yazılmaz ve basamak kutlaması
+/// için son görülen basamak kaydedilmez; yoksa düşük geçici puan sunucudaki kaydı ezer ve
+/// veri inince sahte "yeni basamak" kutlaması çıkar.
+final rankDataReadyProvider = Provider<bool>((ref) {
+  if (ref.watch(sessionControllerProvider.select((s) => s.initialPullDone))) return true;
+  return ref.watch(deviceSyncedOnceProvider).value ?? false;
 });
 
 RankSex? _toRankSex(Sex? sex) => switch (sex) {
@@ -155,17 +177,19 @@ final rankResultProvider = FutureProvider<RankResult>((ref) async {
     ),
   );
 
-  unawaited(
-    ref
-        .read(rankSnapshotRepositoryProvider)
-        .save(
-          today,
-          engineVersion: result.engineVersion,
-          generalScore: result.general.score,
-          regionScores: {for (final e in result.regions.entries) e.key.name: e.value.score.score},
-        )
-        .then<void>((_) {}, onError: (_, _) {}),
-  );
+  if (ref.read(rankDataReadyProvider)) {
+    unawaited(
+      ref
+          .read(rankSnapshotRepositoryProvider)
+          .save(
+            today,
+            engineVersion: result.engineVersion,
+            generalScore: result.general.score,
+            regionScores: {for (final e in result.regions.entries) e.key.name: e.value.score.score},
+          )
+          .then<void>((_) {}, onError: (_, _) {}),
+    );
+  }
 
   return result;
 });

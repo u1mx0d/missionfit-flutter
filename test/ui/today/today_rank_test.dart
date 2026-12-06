@@ -58,6 +58,7 @@ Future<(ProviderContainer, GoRouter)> _pumpTodayWidget(
   bool throwError = false,
   Map<String, Object> initialPrefs = const <String, Object>{},
   bool disableAnimations = false,
+  bool dataReady = true,
   Size size = const Size(480, 900),
 }) async {
   tester.view.physicalSize = size;
@@ -71,6 +72,7 @@ Future<(ProviderContainer, GoRouter)> _pumpTodayWidget(
     overrides: [
       signedInUserIdProvider.overrideWithValue('u1'),
       sharedPreferencesProvider.overrideWithValue(sp),
+      rankDataReadyProvider.overrideWithValue(dataReady),
       rankResultProvider.overrideWith((ref) async {
         if (throwError) throw Exception('rank hata');
         return result ?? _buildResult();
@@ -232,5 +234,26 @@ void main() {
 
     expect(find.textContaining('Yeni basamak'), findsNothing);
     expect(container.read(sharedPreferencesProvider).getInt(TodayRankCard.lastSeenKey('u1')), 7);
+  });
+
+  testWidgets('no seed or celebration before first sync', (t) async {
+    final (fresh, _) = await _pumpTodayWidget(
+      t,
+      child: const TodayRankCard(),
+      result: _buildResult(generalScore: 762),
+      initialPrefs: const <String, Object>{},
+      dataReady: false,
+    );
+    expect(fresh.read(sharedPreferencesProvider).getInt(TodayRankCard.lastSeenKey('u1')), isNull);
+
+    final (stale, _) = await _pumpTodayWidget(
+      t,
+      child: const TodayRankCard(),
+      result: _buildResult(generalScore: 762),
+      initialPrefs: <String, Object>{TodayRankCard.lastSeenKey('u1'): 5},
+      dataReady: false,
+    );
+    expect(find.textContaining('Yeni basamak'), findsNothing);
+    expect(stale.read(sharedPreferencesProvider).getInt(TodayRankCard.lastSeenKey('u1')), 5);
   });
 }
