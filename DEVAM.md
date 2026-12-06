@@ -188,3 +188,10 @@ Modüller aynı kalıyor:
   3. Telefonda: Bugün rozeti + Rank kartı, Rank ekranı, Ölç (cm ve mümkünse inç), ölçüm sil + Geri al, kadın profilinde kalça, 4 tema. Mümkünse ikinci cihazda görev işaretle/kaldır/geri işaretle.
   4. İki depo push (`git push` her iki depoda; push edilmemiş commitler var).
 - Bunlar bitince MissionFit tamam; kalanlar yalnızca sonraya bırakılan özellikler (widget, barkod, paylaşım kartı, Health Connect, YZ koçu, fotoğraftan rank).
+
+## 2026-12-06 kapanış
+- Aşama 6 (Rank) canlıda: migration `20261206120000_rank.sql` uygulandı, telefonda denendi, iki depo push edildi.
+- Yayın APK'sı: `flutter build apk --release --dart-define-from-file=env.json`, imza `~/keys/missionfit-upload.jks` + `android/key.properties` (git dışı, yedekli tut). Google Cloud'a release SHA-1'li Android OAuth istemcisi eklendi.
+- Sonraki sürümde: `pubspec.yaml` `version`'ı artır (ör. 1.0.1+2), aynı anahtarla derle.
+- Ertelenen küçük bulgular: cihaz ölçümü geri alınınca device_name kaybı; profil 2 sn'den geç yüklenirse mezura penceresi "Önce boyunu gir" der; ileri tarihli tartı varken vücut hedefi kilosu profile yazılmaz; Rank ekranı yeniden denemede spinner gösterir.
+- Sonraya bırakılan özellikler: widget, barkod, paylaşım kartı, Health Connect, YZ koçu, fotoğraftan rank.
