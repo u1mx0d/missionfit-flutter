@@ -202,6 +202,55 @@ class WeightLogs extends Table {
   ];
 }
 
+/// Vücut ölçümleri (Aşama 6). Kaynak başına günde tek kayıt; `body_fat_pct` her kaynakta dolu
+/// (mezurada uygulama hesaplar). Kimlik deterministik: `missionfit:bm:<user>:<tarih>:<kaynak>`.
+class BodyMeasurements extends Table {
+  TextColumn get id => text()();
+  TextColumn get userId => text()();
+  TextColumn get measuredOn => text()();
+
+  /// 'tape' | 'manual' | 'device'
+  TextColumn get source => text()();
+  RealColumn get waistCm => real().nullable()();
+  RealColumn get neckCm => real().nullable()();
+  RealColumn get hipCm => real().nullable()();
+  RealColumn get bodyFatPct => real()();
+  RealColumn get musclePct => real().nullable()();
+  TextColumn get deviceName => text().nullable()();
+  TextColumn get createdAt => text()();
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {userId, measuredOn, source},
+  ];
+}
+
+/// Günlük rank kaydı (yalnızca yazılır; hesapta okunmaz). Kimlik `missionfit:rs:<user>:<gün>`.
+class RankSnapshots extends Table {
+  TextColumn get id => text()();
+  TextColumn get userId => text()();
+  TextColumn get day => text()();
+  IntColumn get engineVersion => integer()();
+  IntColumn get generalScore => integer()();
+
+  /// JSON: {"chest": 120, ...}
+  TextColumn get regionScores => text()();
+  TextColumn get createdAt => text()();
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {userId, day},
+  ];
+}
+
 // --- Katalog tabloları (global, salt okunur) ---------------------------------------------
 
 class MuscleGroups extends Table {

@@ -41,7 +41,7 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('export 9 tabloyu içerir ve 2500 satırı sayfalar', () async {
+  test('export 11 tabloyu içerir ve 2500 satırı sayfalar', () async {
     remote.put('profiles', {'user_id': 'u1', 'display_name': 'Ada'});
     // Sıra karışık eklenir; sayfalar id'ye göre sıralı gelmeli.
     for (final i in [for (var i = 2499; i >= 0; i--) i]) {
@@ -72,6 +72,8 @@ void main() {
       'tasks',
       'task_completions',
       'weight_logs',
+      'body_measurements',
+      'rank_snapshots',
     ]);
     final entries = tables['food_entries'] as List;
     expect(entries, hasLength(2500));
@@ -115,7 +117,7 @@ void main() {
     expect(profile['calorie_target_is_manual'], true);
     expect(profile['username'], 'alp');
     expect(profile['notification_settings'], {'enabled': true, 'task_lead_minutes': 10});
-    expect((json['tables'] as Map).keys, hasLength(9));
+    expect((json['tables'] as Map).keys, hasLength(11));
   });
 
   test('sunucu hatası (ağ dışı) yutulmaz', () async {

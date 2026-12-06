@@ -11,6 +11,8 @@ const syncTables = [
   'tasks',
   'task_completions',
   'weight_logs',
+  'body_measurements',
+  'rank_snapshots',
 ];
 
 /// Global, salt okunur katalog tabloları.

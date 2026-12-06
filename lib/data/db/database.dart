@@ -21,6 +21,8 @@ part 'database.g.dart';
     Tasks,
     TaskCompletions,
     WeightLogs,
+    BodyMeasurements,
+    RankSnapshots,
     MuscleGroups,
     Exercises,
     ExerciseMuscles,
@@ -58,7 +60,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -93,6 +95,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 6) {
         await m.createTable(weightLogs);
       }
+      if (from < 7) {
+        await m.createTable(bodyMeasurements);
+        await m.createTable(rankSnapshots);
+      }
     },
   );
 
@@ -101,6 +107,8 @@ class AppDatabase extends _$AppDatabase {
     final List<TableInfo<Table, Object?>> all = [
       activeWorkoutPlans,
       restMemory,
+      rankSnapshots,
+      bodyMeasurements,
       weightLogs,
       taskCompletions,
       tasks,

@@ -9,7 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show AuthRetryableFetchE
 import '../db/database.dart';
 import '../sync/remote_gateway.dart';
 
-/// Dışa aktarılan 9 kullanıcı tablosu (RN `exportData.ts` + tartı geçmişi).
+/// Dışa aktarılan 11 kullanıcı tablosu (RN `exportData.ts` + tartı, ölçüm, rank geçmişi).
 const exportTables = [
   'profiles',
   'workout_sessions',
@@ -20,6 +20,8 @@ const exportTables = [
   'tasks',
   'task_completions',
   'weight_logs',
+  'body_measurements',
+  'rank_snapshots',
 ];
 
 /// PostgREST tek yanıtta en çok ~1000 satır döndürür.

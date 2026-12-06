@@ -6173,6 +6173,1148 @@ class WeightLogsCompanion extends UpdateCompanion<WeightLog> {
   }
 }
 
+class $BodyMeasurementsTable extends BodyMeasurements
+    with TableInfo<$BodyMeasurementsTable, BodyMeasurement> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BodyMeasurementsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _measuredOnMeta = const VerificationMeta('measuredOn');
+  @override
+  late final GeneratedColumn<String> measuredOn = GeneratedColumn<String>(
+    'measured_on',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _waistCmMeta = const VerificationMeta('waistCm');
+  @override
+  late final GeneratedColumn<double> waistCm = GeneratedColumn<double>(
+    'waist_cm',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _neckCmMeta = const VerificationMeta('neckCm');
+  @override
+  late final GeneratedColumn<double> neckCm = GeneratedColumn<double>(
+    'neck_cm',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _hipCmMeta = const VerificationMeta('hipCm');
+  @override
+  late final GeneratedColumn<double> hipCm = GeneratedColumn<double>(
+    'hip_cm',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _bodyFatPctMeta = const VerificationMeta('bodyFatPct');
+  @override
+  late final GeneratedColumn<double> bodyFatPct = GeneratedColumn<double>(
+    'body_fat_pct',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _musclePctMeta = const VerificationMeta('musclePct');
+  @override
+  late final GeneratedColumn<double> musclePct = GeneratedColumn<double>(
+    'muscle_pct',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _deviceNameMeta = const VerificationMeta('deviceName');
+  @override
+  late final GeneratedColumn<String> deviceName = GeneratedColumn<String>(
+    'device_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<String> createdAt = GeneratedColumn<String>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    userId,
+    measuredOn,
+    source,
+    waistCm,
+    neckCm,
+    hipCm,
+    bodyFatPct,
+    musclePct,
+    deviceName,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'body_measurements';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BodyMeasurement> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(_userIdMeta, userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta));
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('measured_on')) {
+      context.handle(
+        _measuredOnMeta,
+        measuredOn.isAcceptableOrUnknown(data['measured_on']!, _measuredOnMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_measuredOnMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(_sourceMeta, source.isAcceptableOrUnknown(data['source']!, _sourceMeta));
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('waist_cm')) {
+      context.handle(_waistCmMeta, waistCm.isAcceptableOrUnknown(data['waist_cm']!, _waistCmMeta));
+    }
+    if (data.containsKey('neck_cm')) {
+      context.handle(_neckCmMeta, neckCm.isAcceptableOrUnknown(data['neck_cm']!, _neckCmMeta));
+    }
+    if (data.containsKey('hip_cm')) {
+      context.handle(_hipCmMeta, hipCm.isAcceptableOrUnknown(data['hip_cm']!, _hipCmMeta));
+    }
+    if (data.containsKey('body_fat_pct')) {
+      context.handle(
+        _bodyFatPctMeta,
+        bodyFatPct.isAcceptableOrUnknown(data['body_fat_pct']!, _bodyFatPctMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bodyFatPctMeta);
+    }
+    if (data.containsKey('muscle_pct')) {
+      context.handle(
+        _musclePctMeta,
+        musclePct.isAcceptableOrUnknown(data['muscle_pct']!, _musclePctMeta),
+      );
+    }
+    if (data.containsKey('device_name')) {
+      context.handle(
+        _deviceNameMeta,
+        deviceName.isAcceptableOrUnknown(data['device_name']!, _deviceNameMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {userId, measuredOn, source},
+  ];
+  @override
+  BodyMeasurement map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BodyMeasurement(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      measuredOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}measured_on'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      waistCm: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}waist_cm'],
+      ),
+      neckCm: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}neck_cm'],
+      ),
+      hipCm: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}hip_cm'],
+      ),
+      bodyFatPct: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}body_fat_pct'],
+      )!,
+      musclePct: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}muscle_pct'],
+      ),
+      deviceName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_name'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $BodyMeasurementsTable createAlias(String alias) {
+    return $BodyMeasurementsTable(attachedDatabase, alias);
+  }
+}
+
+class BodyMeasurement extends DataClass implements Insertable<BodyMeasurement> {
+  final String id;
+  final String userId;
+  final String measuredOn;
+
+  /// 'tape' | 'manual' | 'device'
+  final String source;
+  final double? waistCm;
+  final double? neckCm;
+  final double? hipCm;
+  final double bodyFatPct;
+  final double? musclePct;
+  final String? deviceName;
+  final String createdAt;
+  final String updatedAt;
+  const BodyMeasurement({
+    required this.id,
+    required this.userId,
+    required this.measuredOn,
+    required this.source,
+    this.waistCm,
+    this.neckCm,
+    this.hipCm,
+    required this.bodyFatPct,
+    this.musclePct,
+    this.deviceName,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['user_id'] = Variable<String>(userId);
+    map['measured_on'] = Variable<String>(measuredOn);
+    map['source'] = Variable<String>(source);
+    if (!nullToAbsent || waistCm != null) {
+      map['waist_cm'] = Variable<double>(waistCm);
+    }
+    if (!nullToAbsent || neckCm != null) {
+      map['neck_cm'] = Variable<double>(neckCm);
+    }
+    if (!nullToAbsent || hipCm != null) {
+      map['hip_cm'] = Variable<double>(hipCm);
+    }
+    map['body_fat_pct'] = Variable<double>(bodyFatPct);
+    if (!nullToAbsent || musclePct != null) {
+      map['muscle_pct'] = Variable<double>(musclePct);
+    }
+    if (!nullToAbsent || deviceName != null) {
+      map['device_name'] = Variable<String>(deviceName);
+    }
+    map['created_at'] = Variable<String>(createdAt);
+    map['updated_at'] = Variable<String>(updatedAt);
+    return map;
+  }
+
+  BodyMeasurementsCompanion toCompanion(bool nullToAbsent) {
+    return BodyMeasurementsCompanion(
+      id: Value(id),
+      userId: Value(userId),
+      measuredOn: Value(measuredOn),
+      source: Value(source),
+      waistCm: waistCm == null && nullToAbsent ? const Value.absent() : Value(waistCm),
+      neckCm: neckCm == null && nullToAbsent ? const Value.absent() : Value(neckCm),
+      hipCm: hipCm == null && nullToAbsent ? const Value.absent() : Value(hipCm),
+      bodyFatPct: Value(bodyFatPct),
+      musclePct: musclePct == null && nullToAbsent ? const Value.absent() : Value(musclePct),
+      deviceName: deviceName == null && nullToAbsent ? const Value.absent() : Value(deviceName),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory BodyMeasurement.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BodyMeasurement(
+      id: serializer.fromJson<String>(json['id']),
+      userId: serializer.fromJson<String>(json['userId']),
+      measuredOn: serializer.fromJson<String>(json['measuredOn']),
+      source: serializer.fromJson<String>(json['source']),
+      waistCm: serializer.fromJson<double?>(json['waistCm']),
+      neckCm: serializer.fromJson<double?>(json['neckCm']),
+      hipCm: serializer.fromJson<double?>(json['hipCm']),
+      bodyFatPct: serializer.fromJson<double>(json['bodyFatPct']),
+      musclePct: serializer.fromJson<double?>(json['musclePct']),
+      deviceName: serializer.fromJson<String?>(json['deviceName']),
+      createdAt: serializer.fromJson<String>(json['createdAt']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'userId': serializer.toJson<String>(userId),
+      'measuredOn': serializer.toJson<String>(measuredOn),
+      'source': serializer.toJson<String>(source),
+      'waistCm': serializer.toJson<double?>(waistCm),
+      'neckCm': serializer.toJson<double?>(neckCm),
+      'hipCm': serializer.toJson<double?>(hipCm),
+      'bodyFatPct': serializer.toJson<double>(bodyFatPct),
+      'musclePct': serializer.toJson<double?>(musclePct),
+      'deviceName': serializer.toJson<String?>(deviceName),
+      'createdAt': serializer.toJson<String>(createdAt),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+    };
+  }
+
+  BodyMeasurement copyWith({
+    String? id,
+    String? userId,
+    String? measuredOn,
+    String? source,
+    Value<double?> waistCm = const Value.absent(),
+    Value<double?> neckCm = const Value.absent(),
+    Value<double?> hipCm = const Value.absent(),
+    double? bodyFatPct,
+    Value<double?> musclePct = const Value.absent(),
+    Value<String?> deviceName = const Value.absent(),
+    String? createdAt,
+    String? updatedAt,
+  }) => BodyMeasurement(
+    id: id ?? this.id,
+    userId: userId ?? this.userId,
+    measuredOn: measuredOn ?? this.measuredOn,
+    source: source ?? this.source,
+    waistCm: waistCm.present ? waistCm.value : this.waistCm,
+    neckCm: neckCm.present ? neckCm.value : this.neckCm,
+    hipCm: hipCm.present ? hipCm.value : this.hipCm,
+    bodyFatPct: bodyFatPct ?? this.bodyFatPct,
+    musclePct: musclePct.present ? musclePct.value : this.musclePct,
+    deviceName: deviceName.present ? deviceName.value : this.deviceName,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  BodyMeasurement copyWithCompanion(BodyMeasurementsCompanion data) {
+    return BodyMeasurement(
+      id: data.id.present ? data.id.value : this.id,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      measuredOn: data.measuredOn.present ? data.measuredOn.value : this.measuredOn,
+      source: data.source.present ? data.source.value : this.source,
+      waistCm: data.waistCm.present ? data.waistCm.value : this.waistCm,
+      neckCm: data.neckCm.present ? data.neckCm.value : this.neckCm,
+      hipCm: data.hipCm.present ? data.hipCm.value : this.hipCm,
+      bodyFatPct: data.bodyFatPct.present ? data.bodyFatPct.value : this.bodyFatPct,
+      musclePct: data.musclePct.present ? data.musclePct.value : this.musclePct,
+      deviceName: data.deviceName.present ? data.deviceName.value : this.deviceName,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BodyMeasurement(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('measuredOn: $measuredOn, ')
+          ..write('source: $source, ')
+          ..write('waistCm: $waistCm, ')
+          ..write('neckCm: $neckCm, ')
+          ..write('hipCm: $hipCm, ')
+          ..write('bodyFatPct: $bodyFatPct, ')
+          ..write('musclePct: $musclePct, ')
+          ..write('deviceName: $deviceName, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    userId,
+    measuredOn,
+    source,
+    waistCm,
+    neckCm,
+    hipCm,
+    bodyFatPct,
+    musclePct,
+    deviceName,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BodyMeasurement &&
+          other.id == this.id &&
+          other.userId == this.userId &&
+          other.measuredOn == this.measuredOn &&
+          other.source == this.source &&
+          other.waistCm == this.waistCm &&
+          other.neckCm == this.neckCm &&
+          other.hipCm == this.hipCm &&
+          other.bodyFatPct == this.bodyFatPct &&
+          other.musclePct == this.musclePct &&
+          other.deviceName == this.deviceName &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurement> {
+  final Value<String> id;
+  final Value<String> userId;
+  final Value<String> measuredOn;
+  final Value<String> source;
+  final Value<double?> waistCm;
+  final Value<double?> neckCm;
+  final Value<double?> hipCm;
+  final Value<double> bodyFatPct;
+  final Value<double?> musclePct;
+  final Value<String?> deviceName;
+  final Value<String> createdAt;
+  final Value<String> updatedAt;
+  final Value<int> rowid;
+  const BodyMeasurementsCompanion({
+    this.id = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.measuredOn = const Value.absent(),
+    this.source = const Value.absent(),
+    this.waistCm = const Value.absent(),
+    this.neckCm = const Value.absent(),
+    this.hipCm = const Value.absent(),
+    this.bodyFatPct = const Value.absent(),
+    this.musclePct = const Value.absent(),
+    this.deviceName = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BodyMeasurementsCompanion.insert({
+    required String id,
+    required String userId,
+    required String measuredOn,
+    required String source,
+    this.waistCm = const Value.absent(),
+    this.neckCm = const Value.absent(),
+    this.hipCm = const Value.absent(),
+    required double bodyFatPct,
+    this.musclePct = const Value.absent(),
+    this.deviceName = const Value.absent(),
+    required String createdAt,
+    required String updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       userId = Value(userId),
+       measuredOn = Value(measuredOn),
+       source = Value(source),
+       bodyFatPct = Value(bodyFatPct),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<BodyMeasurement> custom({
+    Expression<String>? id,
+    Expression<String>? userId,
+    Expression<String>? measuredOn,
+    Expression<String>? source,
+    Expression<double>? waistCm,
+    Expression<double>? neckCm,
+    Expression<double>? hipCm,
+    Expression<double>? bodyFatPct,
+    Expression<double>? musclePct,
+    Expression<String>? deviceName,
+    Expression<String>? createdAt,
+    Expression<String>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (userId != null) 'user_id': userId,
+      if (measuredOn != null) 'measured_on': measuredOn,
+      if (source != null) 'source': source,
+      if (waistCm != null) 'waist_cm': waistCm,
+      if (neckCm != null) 'neck_cm': neckCm,
+      if (hipCm != null) 'hip_cm': hipCm,
+      if (bodyFatPct != null) 'body_fat_pct': bodyFatPct,
+      if (musclePct != null) 'muscle_pct': musclePct,
+      if (deviceName != null) 'device_name': deviceName,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BodyMeasurementsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? userId,
+    Value<String>? measuredOn,
+    Value<String>? source,
+    Value<double?>? waistCm,
+    Value<double?>? neckCm,
+    Value<double?>? hipCm,
+    Value<double>? bodyFatPct,
+    Value<double?>? musclePct,
+    Value<String?>? deviceName,
+    Value<String>? createdAt,
+    Value<String>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return BodyMeasurementsCompanion(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      measuredOn: measuredOn ?? this.measuredOn,
+      source: source ?? this.source,
+      waistCm: waistCm ?? this.waistCm,
+      neckCm: neckCm ?? this.neckCm,
+      hipCm: hipCm ?? this.hipCm,
+      bodyFatPct: bodyFatPct ?? this.bodyFatPct,
+      musclePct: musclePct ?? this.musclePct,
+      deviceName: deviceName ?? this.deviceName,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (measuredOn.present) {
+      map['measured_on'] = Variable<String>(measuredOn.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (waistCm.present) {
+      map['waist_cm'] = Variable<double>(waistCm.value);
+    }
+    if (neckCm.present) {
+      map['neck_cm'] = Variable<double>(neckCm.value);
+    }
+    if (hipCm.present) {
+      map['hip_cm'] = Variable<double>(hipCm.value);
+    }
+    if (bodyFatPct.present) {
+      map['body_fat_pct'] = Variable<double>(bodyFatPct.value);
+    }
+    if (musclePct.present) {
+      map['muscle_pct'] = Variable<double>(musclePct.value);
+    }
+    if (deviceName.present) {
+      map['device_name'] = Variable<String>(deviceName.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<String>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BodyMeasurementsCompanion(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('measuredOn: $measuredOn, ')
+          ..write('source: $source, ')
+          ..write('waistCm: $waistCm, ')
+          ..write('neckCm: $neckCm, ')
+          ..write('hipCm: $hipCm, ')
+          ..write('bodyFatPct: $bodyFatPct, ')
+          ..write('musclePct: $musclePct, ')
+          ..write('deviceName: $deviceName, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RankSnapshotsTable extends RankSnapshots with TableInfo<$RankSnapshotsTable, RankSnapshot> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RankSnapshotsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dayMeta = const VerificationMeta('day');
+  @override
+  late final GeneratedColumn<String> day = GeneratedColumn<String>(
+    'day',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _engineVersionMeta = const VerificationMeta('engineVersion');
+  @override
+  late final GeneratedColumn<int> engineVersion = GeneratedColumn<int>(
+    'engine_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _generalScoreMeta = const VerificationMeta('generalScore');
+  @override
+  late final GeneratedColumn<int> generalScore = GeneratedColumn<int>(
+    'general_score',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _regionScoresMeta = const VerificationMeta('regionScores');
+  @override
+  late final GeneratedColumn<String> regionScores = GeneratedColumn<String>(
+    'region_scores',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<String> createdAt = GeneratedColumn<String>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    userId,
+    day,
+    engineVersion,
+    generalScore,
+    regionScores,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'rank_snapshots';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RankSnapshot> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(_userIdMeta, userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta));
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('day')) {
+      context.handle(_dayMeta, day.isAcceptableOrUnknown(data['day']!, _dayMeta));
+    } else if (isInserting) {
+      context.missing(_dayMeta);
+    }
+    if (data.containsKey('engine_version')) {
+      context.handle(
+        _engineVersionMeta,
+        engineVersion.isAcceptableOrUnknown(data['engine_version']!, _engineVersionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_engineVersionMeta);
+    }
+    if (data.containsKey('general_score')) {
+      context.handle(
+        _generalScoreMeta,
+        generalScore.isAcceptableOrUnknown(data['general_score']!, _generalScoreMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_generalScoreMeta);
+    }
+    if (data.containsKey('region_scores')) {
+      context.handle(
+        _regionScoresMeta,
+        regionScores.isAcceptableOrUnknown(data['region_scores']!, _regionScoresMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_regionScoresMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {userId, day},
+  ];
+  @override
+  RankSnapshot map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RankSnapshot(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      day: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}day'])!,
+      engineVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}engine_version'],
+      )!,
+      generalScore: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}general_score'],
+      )!,
+      regionScores: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}region_scores'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $RankSnapshotsTable createAlias(String alias) {
+    return $RankSnapshotsTable(attachedDatabase, alias);
+  }
+}
+
+class RankSnapshot extends DataClass implements Insertable<RankSnapshot> {
+  final String id;
+  final String userId;
+  final String day;
+  final int engineVersion;
+  final int generalScore;
+
+  /// JSON: {"chest": 120, ...}
+  final String regionScores;
+  final String createdAt;
+  final String updatedAt;
+  const RankSnapshot({
+    required this.id,
+    required this.userId,
+    required this.day,
+    required this.engineVersion,
+    required this.generalScore,
+    required this.regionScores,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['user_id'] = Variable<String>(userId);
+    map['day'] = Variable<String>(day);
+    map['engine_version'] = Variable<int>(engineVersion);
+    map['general_score'] = Variable<int>(generalScore);
+    map['region_scores'] = Variable<String>(regionScores);
+    map['created_at'] = Variable<String>(createdAt);
+    map['updated_at'] = Variable<String>(updatedAt);
+    return map;
+  }
+
+  RankSnapshotsCompanion toCompanion(bool nullToAbsent) {
+    return RankSnapshotsCompanion(
+      id: Value(id),
+      userId: Value(userId),
+      day: Value(day),
+      engineVersion: Value(engineVersion),
+      generalScore: Value(generalScore),
+      regionScores: Value(regionScores),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory RankSnapshot.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RankSnapshot(
+      id: serializer.fromJson<String>(json['id']),
+      userId: serializer.fromJson<String>(json['userId']),
+      day: serializer.fromJson<String>(json['day']),
+      engineVersion: serializer.fromJson<int>(json['engineVersion']),
+      generalScore: serializer.fromJson<int>(json['generalScore']),
+      regionScores: serializer.fromJson<String>(json['regionScores']),
+      createdAt: serializer.fromJson<String>(json['createdAt']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'userId': serializer.toJson<String>(userId),
+      'day': serializer.toJson<String>(day),
+      'engineVersion': serializer.toJson<int>(engineVersion),
+      'generalScore': serializer.toJson<int>(generalScore),
+      'regionScores': serializer.toJson<String>(regionScores),
+      'createdAt': serializer.toJson<String>(createdAt),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+    };
+  }
+
+  RankSnapshot copyWith({
+    String? id,
+    String? userId,
+    String? day,
+    int? engineVersion,
+    int? generalScore,
+    String? regionScores,
+    String? createdAt,
+    String? updatedAt,
+  }) => RankSnapshot(
+    id: id ?? this.id,
+    userId: userId ?? this.userId,
+    day: day ?? this.day,
+    engineVersion: engineVersion ?? this.engineVersion,
+    generalScore: generalScore ?? this.generalScore,
+    regionScores: regionScores ?? this.regionScores,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  RankSnapshot copyWithCompanion(RankSnapshotsCompanion data) {
+    return RankSnapshot(
+      id: data.id.present ? data.id.value : this.id,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      day: data.day.present ? data.day.value : this.day,
+      engineVersion: data.engineVersion.present ? data.engineVersion.value : this.engineVersion,
+      generalScore: data.generalScore.present ? data.generalScore.value : this.generalScore,
+      regionScores: data.regionScores.present ? data.regionScores.value : this.regionScores,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RankSnapshot(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('day: $day, ')
+          ..write('engineVersion: $engineVersion, ')
+          ..write('generalScore: $generalScore, ')
+          ..write('regionScores: $regionScores, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, userId, day, engineVersion, generalScore, regionScores, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RankSnapshot &&
+          other.id == this.id &&
+          other.userId == this.userId &&
+          other.day == this.day &&
+          other.engineVersion == this.engineVersion &&
+          other.generalScore == this.generalScore &&
+          other.regionScores == this.regionScores &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class RankSnapshotsCompanion extends UpdateCompanion<RankSnapshot> {
+  final Value<String> id;
+  final Value<String> userId;
+  final Value<String> day;
+  final Value<int> engineVersion;
+  final Value<int> generalScore;
+  final Value<String> regionScores;
+  final Value<String> createdAt;
+  final Value<String> updatedAt;
+  final Value<int> rowid;
+  const RankSnapshotsCompanion({
+    this.id = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.day = const Value.absent(),
+    this.engineVersion = const Value.absent(),
+    this.generalScore = const Value.absent(),
+    this.regionScores = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RankSnapshotsCompanion.insert({
+    required String id,
+    required String userId,
+    required String day,
+    required int engineVersion,
+    required int generalScore,
+    required String regionScores,
+    required String createdAt,
+    required String updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       userId = Value(userId),
+       day = Value(day),
+       engineVersion = Value(engineVersion),
+       generalScore = Value(generalScore),
+       regionScores = Value(regionScores),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<RankSnapshot> custom({
+    Expression<String>? id,
+    Expression<String>? userId,
+    Expression<String>? day,
+    Expression<int>? engineVersion,
+    Expression<int>? generalScore,
+    Expression<String>? regionScores,
+    Expression<String>? createdAt,
+    Expression<String>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (userId != null) 'user_id': userId,
+      if (day != null) 'day': day,
+      if (engineVersion != null) 'engine_version': engineVersion,
+      if (generalScore != null) 'general_score': generalScore,
+      if (regionScores != null) 'region_scores': regionScores,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RankSnapshotsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? userId,
+    Value<String>? day,
+    Value<int>? engineVersion,
+    Value<int>? generalScore,
+    Value<String>? regionScores,
+    Value<String>? createdAt,
+    Value<String>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return RankSnapshotsCompanion(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      day: day ?? this.day,
+      engineVersion: engineVersion ?? this.engineVersion,
+      generalScore: generalScore ?? this.generalScore,
+      regionScores: regionScores ?? this.regionScores,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (day.present) {
+      map['day'] = Variable<String>(day.value);
+    }
+    if (engineVersion.present) {
+      map['engine_version'] = Variable<int>(engineVersion.value);
+    }
+    if (generalScore.present) {
+      map['general_score'] = Variable<int>(generalScore.value);
+    }
+    if (regionScores.present) {
+      map['region_scores'] = Variable<String>(regionScores.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<String>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RankSnapshotsCompanion(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('day: $day, ')
+          ..write('engineVersion: $engineVersion, ')
+          ..write('generalScore: $generalScore, ')
+          ..write('regionScores: $regionScores, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $MuscleGroupsTable extends MuscleGroups with TableInfo<$MuscleGroupsTable, MuscleGroup> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -10758,6 +11900,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $TasksTable tasks = $TasksTable(this);
   late final $TaskCompletionsTable taskCompletions = $TaskCompletionsTable(this);
   late final $WeightLogsTable weightLogs = $WeightLogsTable(this);
+  late final $BodyMeasurementsTable bodyMeasurements = $BodyMeasurementsTable(this);
+  late final $RankSnapshotsTable rankSnapshots = $RankSnapshotsTable(this);
   late final $MuscleGroupsTable muscleGroups = $MuscleGroupsTable(this);
   late final $ExercisesTable exercises = $ExercisesTable(this);
   late final $ExerciseMusclesTable exerciseMuscles = $ExerciseMusclesTable(this);
@@ -10784,6 +11928,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     tasks,
     taskCompletions,
     weightLogs,
+    bodyMeasurements,
+    rankSnapshots,
     muscleGroups,
     exercises,
     exerciseMuscles,
@@ -13439,6 +14585,512 @@ typedef $$WeightLogsTableProcessedTableManager =
       WeightLog,
       PrefetchHooks Function()
     >;
+typedef $$BodyMeasurementsTableCreateCompanionBuilder = BodyMeasurementsCompanion Function({
+  required String id,
+  required String userId,
+  required String measuredOn,
+  required String source,
+  Value<double?> waistCm,
+  Value<double?> neckCm,
+  Value<double?> hipCm,
+  required double bodyFatPct,
+  Value<double?> musclePct,
+  Value<String?> deviceName,
+  required String createdAt,
+  required String updatedAt,
+  Value<int> rowid,
+});
+typedef $$BodyMeasurementsTableUpdateCompanionBuilder = BodyMeasurementsCompanion Function({
+  Value<String> id,
+  Value<String> userId,
+  Value<String> measuredOn,
+  Value<String> source,
+  Value<double?> waistCm,
+  Value<double?> neckCm,
+  Value<double?> hipCm,
+  Value<double> bodyFatPct,
+  Value<double?> musclePct,
+  Value<String?> deviceName,
+  Value<String> createdAt,
+  Value<String> updatedAt,
+  Value<int> rowid,
+});
+
+class $$BodyMeasurementsTableFilterComposer
+    extends Composer<_$AppDatabase, $BodyMeasurementsTable> {
+  $$BodyMeasurementsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get measuredOn =>
+      $composableBuilder(column: $table.measuredOn, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get waistCm =>
+      $composableBuilder(column: $table.waistCm, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get neckCm =>
+      $composableBuilder(column: $table.neckCm, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get hipCm =>
+      $composableBuilder(column: $table.hipCm, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get bodyFatPct =>
+      $composableBuilder(column: $table.bodyFatPct, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get musclePct =>
+      $composableBuilder(column: $table.musclePct, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get deviceName =>
+      $composableBuilder(column: $table.deviceName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$BodyMeasurementsTableOrderingComposer
+    extends Composer<_$AppDatabase, $BodyMeasurementsTable> {
+  $$BodyMeasurementsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get measuredOn =>
+      $composableBuilder(column: $table.measuredOn, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get waistCm =>
+      $composableBuilder(column: $table.waistCm, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get neckCm =>
+      $composableBuilder(column: $table.neckCm, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get hipCm =>
+      $composableBuilder(column: $table.hipCm, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get bodyFatPct =>
+      $composableBuilder(column: $table.bodyFatPct, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get musclePct =>
+      $composableBuilder(column: $table.musclePct, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get deviceName =>
+      $composableBuilder(column: $table.deviceName, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$BodyMeasurementsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BodyMeasurementsTable> {
+  $$BodyMeasurementsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get measuredOn =>
+      $composableBuilder(column: $table.measuredOn, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<double> get waistCm =>
+      $composableBuilder(column: $table.waistCm, builder: (column) => column);
+
+  GeneratedColumn<double> get neckCm =>
+      $composableBuilder(column: $table.neckCm, builder: (column) => column);
+
+  GeneratedColumn<double> get hipCm =>
+      $composableBuilder(column: $table.hipCm, builder: (column) => column);
+
+  GeneratedColumn<double> get bodyFatPct =>
+      $composableBuilder(column: $table.bodyFatPct, builder: (column) => column);
+
+  GeneratedColumn<double> get musclePct =>
+      $composableBuilder(column: $table.musclePct, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceName =>
+      $composableBuilder(column: $table.deviceName, builder: (column) => column);
+
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$BodyMeasurementsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BodyMeasurementsTable,
+          BodyMeasurement,
+          $$BodyMeasurementsTableFilterComposer,
+          $$BodyMeasurementsTableOrderingComposer,
+          $$BodyMeasurementsTableAnnotationComposer,
+          $$BodyMeasurementsTableCreateCompanionBuilder,
+          $$BodyMeasurementsTableUpdateCompanionBuilder,
+          (BodyMeasurement, BaseReferences<_$AppDatabase, $BodyMeasurementsTable, BodyMeasurement>),
+          BodyMeasurement,
+          PrefetchHooks Function()
+        > {
+  $$BodyMeasurementsTableTableManager(_$AppDatabase db, $BodyMeasurementsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BodyMeasurementsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BodyMeasurementsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BodyMeasurementsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<String> measuredOn = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<double?> waistCm = const Value.absent(),
+                Value<double?> neckCm = const Value.absent(),
+                Value<double?> hipCm = const Value.absent(),
+                Value<double> bodyFatPct = const Value.absent(),
+                Value<double?> musclePct = const Value.absent(),
+                Value<String?> deviceName = const Value.absent(),
+                Value<String> createdAt = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BodyMeasurementsCompanion(
+                id: id,
+                userId: userId,
+                measuredOn: measuredOn,
+                source: source,
+                waistCm: waistCm,
+                neckCm: neckCm,
+                hipCm: hipCm,
+                bodyFatPct: bodyFatPct,
+                musclePct: musclePct,
+                deviceName: deviceName,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String userId,
+                required String measuredOn,
+                required String source,
+                Value<double?> waistCm = const Value.absent(),
+                Value<double?> neckCm = const Value.absent(),
+                Value<double?> hipCm = const Value.absent(),
+                required double bodyFatPct,
+                Value<double?> musclePct = const Value.absent(),
+                Value<String?> deviceName = const Value.absent(),
+                required String createdAt,
+                required String updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => BodyMeasurementsCompanion.insert(
+                id: id,
+                userId: userId,
+                measuredOn: measuredOn,
+                source: source,
+                waistCm: waistCm,
+                neckCm: neckCm,
+                hipCm: hipCm,
+                bodyFatPct: bodyFatPct,
+                musclePct: musclePct,
+                deviceName: deviceName,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BodyMeasurementsTable, BodyMeasurement>(table),
+                  BaseReferences<_$AppDatabase, $BodyMeasurementsTable, BodyMeasurement>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BodyMeasurementsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BodyMeasurementsTable,
+      BodyMeasurement,
+      $$BodyMeasurementsTableFilterComposer,
+      $$BodyMeasurementsTableOrderingComposer,
+      $$BodyMeasurementsTableAnnotationComposer,
+      $$BodyMeasurementsTableCreateCompanionBuilder,
+      $$BodyMeasurementsTableUpdateCompanionBuilder,
+      (BodyMeasurement, BaseReferences<_$AppDatabase, $BodyMeasurementsTable, BodyMeasurement>),
+      BodyMeasurement,
+      PrefetchHooks Function()
+    >;
+typedef $$RankSnapshotsTableCreateCompanionBuilder = RankSnapshotsCompanion Function({
+  required String id,
+  required String userId,
+  required String day,
+  required int engineVersion,
+  required int generalScore,
+  required String regionScores,
+  required String createdAt,
+  required String updatedAt,
+  Value<int> rowid,
+});
+typedef $$RankSnapshotsTableUpdateCompanionBuilder = RankSnapshotsCompanion Function({
+  Value<String> id,
+  Value<String> userId,
+  Value<String> day,
+  Value<int> engineVersion,
+  Value<int> generalScore,
+  Value<String> regionScores,
+  Value<String> createdAt,
+  Value<String> updatedAt,
+  Value<int> rowid,
+});
+
+class $$RankSnapshotsTableFilterComposer extends Composer<_$AppDatabase, $RankSnapshotsTable> {
+  $$RankSnapshotsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get engineVersion =>
+      $composableBuilder(column: $table.engineVersion, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get generalScore =>
+      $composableBuilder(column: $table.generalScore, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get regionScores =>
+      $composableBuilder(column: $table.regionScores, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$RankSnapshotsTableOrderingComposer extends Composer<_$AppDatabase, $RankSnapshotsTable> {
+  $$RankSnapshotsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get engineVersion => $composableBuilder(
+    column: $table.engineVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get generalScore =>
+      $composableBuilder(column: $table.generalScore, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get regionScores =>
+      $composableBuilder(column: $table.regionScores, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$RankSnapshotsTableAnnotationComposer extends Composer<_$AppDatabase, $RankSnapshotsTable> {
+  $$RankSnapshotsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => column);
+
+  GeneratedColumn<int> get engineVersion =>
+      $composableBuilder(column: $table.engineVersion, builder: (column) => column);
+
+  GeneratedColumn<int> get generalScore =>
+      $composableBuilder(column: $table.generalScore, builder: (column) => column);
+
+  GeneratedColumn<String> get regionScores =>
+      $composableBuilder(column: $table.regionScores, builder: (column) => column);
+
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$RankSnapshotsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RankSnapshotsTable,
+          RankSnapshot,
+          $$RankSnapshotsTableFilterComposer,
+          $$RankSnapshotsTableOrderingComposer,
+          $$RankSnapshotsTableAnnotationComposer,
+          $$RankSnapshotsTableCreateCompanionBuilder,
+          $$RankSnapshotsTableUpdateCompanionBuilder,
+          (RankSnapshot, BaseReferences<_$AppDatabase, $RankSnapshotsTable, RankSnapshot>),
+          RankSnapshot,
+          PrefetchHooks Function()
+        > {
+  $$RankSnapshotsTableTableManager(_$AppDatabase db, $RankSnapshotsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$RankSnapshotsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RankSnapshotsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RankSnapshotsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<String> day = const Value.absent(),
+                Value<int> engineVersion = const Value.absent(),
+                Value<int> generalScore = const Value.absent(),
+                Value<String> regionScores = const Value.absent(),
+                Value<String> createdAt = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RankSnapshotsCompanion(
+                id: id,
+                userId: userId,
+                day: day,
+                engineVersion: engineVersion,
+                generalScore: generalScore,
+                regionScores: regionScores,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String userId,
+                required String day,
+                required int engineVersion,
+                required int generalScore,
+                required String regionScores,
+                required String createdAt,
+                required String updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => RankSnapshotsCompanion.insert(
+                id: id,
+                userId: userId,
+                day: day,
+                engineVersion: engineVersion,
+                generalScore: generalScore,
+                regionScores: regionScores,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RankSnapshotsTable, RankSnapshot>(table),
+                  BaseReferences<_$AppDatabase, $RankSnapshotsTable, RankSnapshot>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RankSnapshotsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RankSnapshotsTable,
+      RankSnapshot,
+      $$RankSnapshotsTableFilterComposer,
+      $$RankSnapshotsTableOrderingComposer,
+      $$RankSnapshotsTableAnnotationComposer,
+      $$RankSnapshotsTableCreateCompanionBuilder,
+      $$RankSnapshotsTableUpdateCompanionBuilder,
+      (RankSnapshot, BaseReferences<_$AppDatabase, $RankSnapshotsTable, RankSnapshot>),
+      RankSnapshot,
+      PrefetchHooks Function()
+    >;
 typedef $$MuscleGroupsTableCreateCompanionBuilder = MuscleGroupsCompanion Function({
   required String id,
   required String slug,
@@ -15704,6 +17356,10 @@ class $AppDatabaseManager {
       $$TaskCompletionsTableTableManager(_db, _db.taskCompletions);
   $$WeightLogsTableTableManager get weightLogs =>
       $$WeightLogsTableTableManager(_db, _db.weightLogs);
+  $$BodyMeasurementsTableTableManager get bodyMeasurements =>
+      $$BodyMeasurementsTableTableManager(_db, _db.bodyMeasurements);
+  $$RankSnapshotsTableTableManager get rankSnapshots =>
+      $$RankSnapshotsTableTableManager(_db, _db.rankSnapshots);
   $$MuscleGroupsTableTableManager get muscleGroups =>
       $$MuscleGroupsTableTableManager(_db, _db.muscleGroups);
   $$ExercisesTableTableManager get exercises => $$ExercisesTableTableManager(_db, _db.exercises);
