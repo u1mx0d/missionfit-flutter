@@ -172,8 +172,19 @@ Modüller aynı kalıyor:
 - Konum: Bugün'de rozet + Gidişat'ta Rank kartı, tam sayfa Rank ekranı (/rank).
 - Spec taslağı: `docs/superpowers/specs/2026-12-05-asama-6-rank-design.md`. Bağımsız okuyucu kontrolü bitti; 3 sorusu Claude kararıyla speke işlendi (bölge set sayımı en fazla 1.0, rank_snapshots outbox ile, manual kaynağın ekranı yok). Kullanıcıya soru kalmadı. Sıradaki: kullanıcı spec onayı → writing-plans.
 
-## 2026-12-06: Aşama 6 planı yazıldı (KALDIĞIN YER)
+## 2026-12-06: Aşama 6 planı yazıldı
 - Kullanıcı: "projede kalanları bitirelim, sonra başka projeye geçeceğiz". Rank spec'i onaylandı; ertelenen küçük hatalar da bu turda düzeltilecek.
 - Plan: `docs/superpowers/plans/2026-12-06-asama-6-rank.md` (8 görev: 1-2 rank_engine paketi, 3 tablolar + migration (task_completions forget-deletion dahil), 4 depolar/sağlayıcı, 5 Rank ekranı + mezura, 6 Bugün rozet/kart/kutlama, 7 küçük hatalar, 8 canlıya alma + telefon).
 - Speke göre karar: rank_snapshots'ta `id` birincil anahtar + `unique(user_id, day)` (senkron motoru id/updated_at ister). Yeniden oynatma ilk veri gününden başlar (en fazla 90 gün).
 - Sıradaki: kullanıcı plan onayı → yürütme (agy yazar, Claude inceler).
+
+## 2026-12-06 (devam): Aşama 6 kodu bitti (KALDIĞIN YER)
+- Plan görevleri 1-7 tamam (1315 test + rank_engine 35 test, analyze temiz). Defter: `.superpowers/sdd/2026-12-06-asama-6-rank/progress.md` (kararlar `Ruling:` satırlarında).
+- Bağımsız son inceleme: kritik yok. Önemli bulgu düzeltildi: yeni cihazda ilk senkron bitmeden snapshot yazılıp sunucu kaydını eziyordu ve sahte "yeni basamak" kutlaması çıkıyordu (`rankDataReadyProvider`). Sunucu migration'ına indeksler eklendi.
+- Ertelenen küçükler: cihaz ölçümünde geri al device_name'i kaybeder; profil 2 sn'den geç yüklenirse mezura penceresi "Önce boyunu gir" der; ileri tarihli tartı varken vücut hedefi ekranındaki kilo profile yazılmaz; Rank ekranı yeniden denemede spinner gösterir.
+- **Kalan (Görev 8, kullanıcıyla):**
+  1. `cd ~/projelerim/saglik-app && npx supabase db push --remote --dry-run` → yalnızca `20261206120000_rank.sql` → `npx supabase db push --remote`.
+  2. APK derli: `adb install -r build/app/outputs/flutter-apk/app-debug.apk`.
+  3. Telefonda: Bugün rozeti + Rank kartı, Rank ekranı, Ölç (cm ve mümkünse inç), ölçüm sil + Geri al, kadın profilinde kalça, 4 tema. Mümkünse ikinci cihazda görev işaretle/kaldır/geri işaretle.
+  4. İki depo push (`git push` her iki depoda; push edilmemiş commitler var).
+- Bunlar bitince MissionFit tamam; kalanlar yalnızca sonraya bırakılan özellikler (widget, barkod, paylaşım kartı, Health Connect, YZ koçu, fotoğraftan rank).
