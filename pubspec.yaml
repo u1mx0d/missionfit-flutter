@@ -55,6 +55,8 @@ dependencies:
   http: ^1.6.0
   uuid: ^4.6.0
   wakelock_plus: ^1.8.2
+  rank_engine:
+    path: packages/rank_engine
 
 dev_dependencies:
   flutter_test:

@@ -1077,6 +1077,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.7.0"
+  rank_engine:
+    dependency: "direct main"
+    description:
+      path: "packages/rank_engine"
+      relative: true
+    source: path
+    version: "0.0.0"
   realtime_client:
     dependency: transitive
     description:
