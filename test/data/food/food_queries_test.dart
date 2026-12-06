@@ -589,4 +589,90 @@ void main() {
       expect(await q.isFavorite('u2', incirItem), isTrue);
     });
   });
+
+  group('nutritionByDay', () {
+    test('nutritionByDay sums kcal and protein', () async {
+      await seedEntry(
+        'n1',
+        '2026-11-25',
+        Meal.breakfast,
+        'Yulaf',
+        kcal: 300,
+        protein: 12.5,
+        loggedAt: '2026-11-25T08:00:00Z',
+      );
+      await seedEntry(
+        'n2',
+        '2026-11-25',
+        Meal.lunch,
+        'Tavuk',
+        kcal: 450.5,
+        protein: 40.0,
+        loggedAt: '2026-11-25T12:00:00Z',
+      );
+      await seedEntry(
+        'n3',
+        '2026-11-27',
+        Meal.dinner,
+        'Balık',
+        kcal: 500,
+        protein: 35.0,
+        loggedAt: '2026-11-27T19:00:00Z',
+      );
+      // Aralık dışı ve başka kullanıcı kayıtları dahil edilmemeli.
+      await seedEntry(
+        'out_before',
+        '2026-11-23',
+        Meal.dinner,
+        'Eski',
+        kcal: 900,
+        protein: 50,
+        loggedAt: '2026-11-23T19:00:00Z',
+      );
+      await seedEntry(
+        'out_after',
+        '2026-11-29',
+        Meal.dinner,
+        'Sonra',
+        kcal: 700,
+        protein: 30,
+        loggedAt: '2026-11-29T19:00:00Z',
+      );
+      await seedEntry(
+        'out_user',
+        '2026-11-25',
+        Meal.dinner,
+        'Başkası',
+        userId: 'u2',
+        kcal: 999,
+        protein: 80,
+        loggedAt: '2026-11-25T19:00:00Z',
+      );
+
+      final map = await q.nutritionByDay(uid, '2026-11-24', '2026-11-28');
+      expect(map, {
+        '2026-11-25': (kcal: 750.5, protein: 52.5),
+        '2026-11-27': (kcal: 500.0, protein: 35.0),
+      });
+      expect(map.containsKey('2026-11-26'), isFalse);
+    });
+  });
+
+  group('watchFoodDataChanges', () {
+    test('yemek kaydı değişince akış bildirir', () async {
+      var hits = 0;
+      final sub = q.watchFoodDataChanges().listen((_) => hits++);
+      await pumpEventQueue();
+      await seedEntry(
+        'w1',
+        '2026-11-28',
+        Meal.breakfast,
+        'Yumurta',
+        loggedAt: '2026-11-28T08:00:00Z',
+      );
+      await pumpEventQueue();
+      await sub.cancel();
+      expect(hits, greaterThanOrEqualTo(1));
+    });
+  });
 }

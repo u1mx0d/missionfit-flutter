@@ -520,4 +520,35 @@ class FoodQueries {
             .getSingleOrNull();
     return row != null;
   }
+
+  /// `[from, to]` aralığında kaydı olan günlerin toplam kalori ve protein değerleri.
+  Future<Map<LocalDate, ({double kcal, double protein})>> nutritionByDay(
+    String userId,
+    LocalDate from,
+    LocalDate to,
+  ) async {
+    final totalKcal = _db.foodEntries.kcal.sum();
+    final totalProtein = _db.foodEntries.protein.sum();
+    final rows =
+        await (_db.selectOnly(_db.foodEntries)
+              ..addColumns([_db.foodEntries.localDate, totalKcal, totalProtein])
+              ..where(
+                _db.foodEntries.userId.equals(userId) &
+                    _db.foodEntries.localDate.isBiggerOrEqualValue(from) &
+                    _db.foodEntries.localDate.isSmallerOrEqualValue(to),
+              )
+              ..groupBy([_db.foodEntries.localDate]))
+            .get();
+    return {
+      for (final r in rows)
+        r.read(_db.foodEntries.localDate)!: (
+          kcal: r.read(totalKcal) ?? 0.0,
+          protein: r.read(totalProtein) ?? 0.0,
+        ),
+    };
+  }
+
+  /// Yemek kayıtları tablosu her değiştiğinde bir olay yayar.
+  Stream<void> watchFoodDataChanges() =>
+      _db.tableUpdates(TableUpdateQuery.onAllTables([_db.foodEntries]));
 }

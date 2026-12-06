@@ -936,6 +936,52 @@ class WorkoutQueries {
       consecutiveWeeks: consecutiveWeeks(trainedWeeks, thisWeek.weekKey),
     );
   }
+
+  /// Rank hesabı için `[from, to]` aralığındaki tamamlanmış oturumların setleri.
+  Future<List<({LocalDate day, String exerciseId})>> rankSets(
+    String userId, {
+    required LocalDate from,
+    required LocalDate to,
+  }) async {
+    final s = _db.workoutSessions;
+    final t = _db.sessionSets;
+    final rows =
+        await (_db.select(t).join([innerJoin(s, s.id.equalsExp(t.sessionId))])..where(
+              t.userId.equals(userId) &
+                  s.userId.equals(userId) &
+                  s.status.equals('completed') &
+                  s.localDate.isBiggerOrEqualValue(from) &
+                  s.localDate.isSmallerOrEqualValue(to),
+            ))
+            .get();
+    return [for (final r in rows) (day: r.read(s.localDate)!, exerciseId: r.read(t.exerciseId)!)];
+  }
+
+  /// Katalogdaki her hareketin birincil ve ikincil kas bölgeleri.
+  /// Aynı bölge hem birincil hem ikincil kaslarda yer alıyorsa yalnızca birincilde tutulur.
+  Future<Map<String, ({Set<BodyRegion> primary, Set<BodyRegion> secondary})>>
+  exerciseRegionRoles() async {
+    final cat = await _muscleCatalog();
+    final regionByMuscle = {for (final m in cat.muscles) m.slug: m.region};
+    final primary = <String, Set<BodyRegion>>{};
+    final secondary = <String, Set<BodyRegion>>{};
+    for (final em in cat.exerciseMuscles) {
+      final region = regionByMuscle[em.muscle];
+      if (region == null) continue;
+      final target = em.role == MuscleRole.primary ? primary : secondary;
+      (target[em.exerciseId] ??= <BodyRegion>{}).add(region);
+    }
+    final ids = {...primary.keys, ...secondary.keys};
+    return {
+      for (final id in ids)
+        id: (
+          primary: primary[id] ?? const <BodyRegion>{},
+          secondary: (secondary[id] ?? const <BodyRegion>{}).difference(
+            primary[id] ?? const <BodyRegion>{},
+          ),
+        ),
+    };
+  }
 }
 
 /// Tek günlük pencere (oturum maketi).

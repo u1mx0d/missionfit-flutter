@@ -997,4 +997,82 @@ void main() {
       expect(await q.exerciseIdsBySlugs(const []), isEmpty);
     });
   });
+
+  group('rankSets', () {
+    test('rankSets ignores active sessions', () async {
+      // Aralık dışı ve aktif/terk edilen oturumlar gelmemeli.
+      await session('before', '2026-11-09', 'completed');
+      await set('before', 'bench', 0, 1);
+      await session('after', '2026-11-21', 'completed');
+      await set('after', 'bench', 0, 1);
+      await session('act', '2026-11-18', 'active');
+      await set('act', 'squat', 0, 1);
+      await session('ab', '2026-11-18', 'abandoned');
+      await set('ab', 'dips', 0, 1);
+
+      // Başka kullanıcının tamamlanmış oturumu sayılmamalı.
+      await db
+          .into(db.workoutSessions)
+          .insert(
+            WorkoutSessionsCompanion.insert(
+              id: 'other-user',
+              userId: 'u2',
+              startedAt: '2026-11-18T10:00:00Z',
+              endedAt: const Value('2026-11-18T11:00:00Z'),
+              localDate: '2026-11-18',
+              weekKey: '2026-11-16',
+              status: const Value('completed'),
+              createdAt: ts,
+              updatedAt: ts,
+            ),
+          );
+      await db
+          .into(db.sessionSets)
+          .insert(
+            SessionSetsCompanion.insert(
+              id: 'other-user-set',
+              sessionId: 'other-user',
+              userId: 'u2',
+              exerciseId: 'bench',
+              exerciseOrder: 0,
+              setIndex: 1,
+              completedAt: '2026-11-18T10:05:00Z',
+              updatedAt: ts,
+            ),
+          );
+
+      // Sınır günleri (from ve to dahil) içindeki tamamlanmış oturumların setleri dönmeli.
+      await session('s1', '2026-11-10', 'completed');
+      await set('s1', 'bench', 0, 1);
+      await set('s1', 'squat', 1, 1);
+      await session('s2', '2026-11-20', 'completed');
+      await set('s2', 'dips', 0, 1);
+
+      final result = await q.rankSets(uid, from: '2026-11-10', to: '2026-11-20');
+      expect(
+        result,
+        unorderedEquals([
+          (day: '2026-11-10', exerciseId: 'bench'),
+          (day: '2026-11-10', exerciseId: 'squat'),
+          (day: '2026-11-20', exerciseId: 'dips'),
+        ]),
+      );
+      expect(await q.rankSets(uid, from: '2026-12-01', to: '2026-12-10'), isEmpty);
+    });
+  });
+
+  group('exerciseRegionRoles', () {
+    test('exerciseRegionRoles maps primary and secondary regions', () async {
+      final roles = await q.exerciseRegionRoles();
+
+      expect(roles['bench']?.primary, {BodyRegion.chest});
+      expect(roles['bench']?.secondary, {BodyRegion.arms, BodyRegion.shoulders});
+
+      expect(roles['dips']?.primary, {BodyRegion.arms});
+      expect(roles['dips']?.secondary, {BodyRegion.chest});
+
+      expect(roles['squat']?.primary, {BodyRegion.legs});
+      expect(roles['squat']?.secondary, isEmpty);
+    });
+  });
 }
