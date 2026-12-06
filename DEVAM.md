@@ -171,3 +171,9 @@ Modüller aynı kalıyor:
 - Yaklaşım A seçildi: telefonda hesaplanan saf kural motoru, son 90 gün yeniden oynatılır.
 - Konum: Bugün'de rozet + Gidişat'ta Rank kartı, tam sayfa Rank ekranı (/rank).
 - Spec taslağı: `docs/superpowers/specs/2026-12-05-asama-6-rank-design.md`. Bağımsız okuyucu kontrolü bitti; 3 sorusu Claude kararıyla speke işlendi (bölge set sayımı en fazla 1.0, rank_snapshots outbox ile, manual kaynağın ekranı yok). Kullanıcıya soru kalmadı. Sıradaki: kullanıcı spec onayı → writing-plans.
+
+## 2026-12-06: Aşama 6 planı yazıldı (KALDIĞIN YER)
+- Kullanıcı: "projede kalanları bitirelim, sonra başka projeye geçeceğiz". Rank spec'i onaylandı; ertelenen küçük hatalar da bu turda düzeltilecek.
+- Plan: `docs/superpowers/plans/2026-12-06-asama-6-rank.md` (8 görev: 1-2 rank_engine paketi, 3 tablolar + migration (task_completions forget-deletion dahil), 4 depolar/sağlayıcı, 5 Rank ekranı + mezura, 6 Bugün rozet/kart/kutlama, 7 küçük hatalar, 8 canlıya alma + telefon).
+- Speke göre karar: rank_snapshots'ta `id` birincil anahtar + `unique(user_id, day)` (senkron motoru id/updated_at ister). Yeniden oynatma ilk veri gününden başlar (en fazla 90 gün).
+- Sıradaki: kullanıcı plan onayı → yürütme (agy yazar, Claude inceler).
