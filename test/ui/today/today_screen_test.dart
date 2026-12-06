@@ -8,6 +8,7 @@ import 'package:missionfit/app/auto_task_sync.dart';
 import 'package:missionfit/app/food_providers.dart';
 import 'package:missionfit/app/goal_providers.dart';
 import 'package:missionfit/app/profile_controller.dart';
+import 'package:missionfit/app/rank_providers.dart';
 import 'package:missionfit/app/task_providers.dart';
 import 'package:missionfit/app/tip_providers.dart';
 import 'package:missionfit/app/today_provider.dart';
@@ -26,6 +27,7 @@ import 'package:missionfit/ui/theme/accents.dart';
 import 'package:missionfit/ui/theme/app_theme.dart';
 import 'package:missionfit/ui/theme/mf_theme.dart';
 import 'package:missionfit/ui/today/today_screen.dart';
+import 'package:rank_engine/rank_engine.dart' show RankInput, computeRank, rankDay;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 
@@ -252,6 +254,9 @@ Future<(ProviderContainer, GoRouter?, _MutableToday)> _pump(
       burnedKcalProvider.overrideWith((ref, date) => date == _todayDate ? burned : 0.0),
       goalExerciseNamesProvider.overrideWith((ref) => Stream.value(const {})),
       goalProgressProvider.overrideWith((ref, key) => null),
+      rankResultProvider.overrideWith(
+        (ref) async => computeRank(RankInput(today: rankDay(today.date))),
+      ),
       todayTipProvider.overrideWithValue(null),
       autoTaskSyncProvider.overrideWith((ref) {}),
       taskRemindersSyncProvider.overrideWith((ref) {}),

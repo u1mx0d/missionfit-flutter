@@ -28,9 +28,8 @@ bool _sameRegionScores(String rawJson, Map<String, int> next) {
 
 /// Günlük rank özetini yerel drift satırına ve outbox kuyruğuna yazar.
 class RankSnapshotRepository {
-  RankSnapshotRepository(this._db, this._outbox, {String? userId, DateTime Function()? clock})
-    : _userId = userId,
-      _clock = clock ?? DateTime.now;
+  RankSnapshotRepository(this._db, this._outbox, {this._userId, DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   final AppDatabase _db;
   final OutboxRepository _outbox;

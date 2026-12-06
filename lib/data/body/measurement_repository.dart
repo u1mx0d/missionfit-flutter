@@ -47,9 +47,8 @@ class BodyMeasurementEntry {
 
 /// Vücut ölçümleri yazımı/okuması: yerel drift satırı + outbox senkronu.
 class MeasurementRepository {
-  MeasurementRepository(this._db, this._outbox, {String? userId, DateTime Function()? clock})
-    : _userId = userId,
-      _clock = clock ?? DateTime.now;
+  MeasurementRepository(this._db, this._outbox, {this._userId, DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
   static const minBodyFatPct = 3.0;
   static const maxBodyFatPct = 60.0;

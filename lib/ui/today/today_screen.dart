@@ -16,6 +16,8 @@ import '../components/dot_grid.dart';
 import 'gidisat_header.dart';
 import 'today_calorie_block.dart';
 import 'today_goal_card.dart';
+import 'today_rank_badge.dart';
+import 'today_rank_card.dart';
 import 'today_tasks_row.dart';
 import 'today_tip_card.dart';
 import 'today_weight_card.dart';
@@ -85,18 +87,27 @@ class TodayScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
               children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    greeting,
-                    style: TextStyle(
-                      color: t.text,
-                      fontFamily: t.displayFont,
-                      fontSize: 27,
-                      fontWeight: FontWeight.w700,
-                      height: 1.15,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          greeting,
+                          style: TextStyle(
+                            color: t.text,
+                            fontFamily: t.displayFont,
+                            fontSize: 27,
+                            fontWeight: FontWeight.w700,
+                            height: 1.15,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    const TodayRankBadge(),
+                  ],
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -122,6 +133,8 @@ class TodayScreen extends ConsumerWidget {
                 const TodayTasksRow(),
                 const SizedBox(height: 18),
                 const GidisatHeader(),
+                const SizedBox(height: 12),
+                const TodayRankCard(),
                 const SizedBox(height: 12),
                 const TodayWeightCard(),
                 const SizedBox(height: 12),

@@ -7,7 +7,6 @@ import 'package:missionfit/app/profile_controller.dart';
 import 'package:missionfit/app/today_provider.dart';
 import 'package:missionfit/app/rank_providers.dart';
 import 'package:missionfit/domain/calories.dart';
-import 'package:missionfit/domain/dates.dart';
 import 'package:missionfit/domain/units.dart';
 import 'package:missionfit/domain/week.dart';
 import 'package:missionfit/ui/rank/measure_sheet.dart';
