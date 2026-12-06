@@ -19,6 +19,7 @@ import 'components/dot_grid.dart';
 import 'components/mf_button.dart';
 import 'onboarding/onboarding_flow.dart';
 import 'profile/profile_routes.dart';
+import 'rank/rank_screen.dart';
 import 'shell/app_shell.dart';
 import 'tasks/tasks_screen.dart';
 import 'today/today_screen.dart';
@@ -113,6 +114,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/onboarding', builder: (_, _) => const OnboardingFlow()),
       // Kabuğun dışında: odak modunda alt bar görünmez.
       ...trainingRoutes,
+      GoRoute(path: '/rank', builder: (_, _) => const RankScreen()),
       StatefulShellRoute.indexedStack(
         // Açılışta 24 saatten eski aktif antrenman varsa (hangi sekmede olursa) bir kez sorulur.
         builder: (_, _, shell) => StaleWorkoutWatcher(child: AppShell(navigationShell: shell)),
