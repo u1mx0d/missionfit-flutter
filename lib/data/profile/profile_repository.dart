@@ -411,11 +411,17 @@ class ProfileRepository {
         (r) => r == null ? null : Profile.fromRow(r),
       );
 
+  /// Yerel profil satırı yoksa sunucudan bir kez çekip yerelde saklar; alınamazsa
+  /// [ProfileNotReadyException] fırlar. İşlem (transaction) dışında çağrılmalıdır.
+  Future<void> ensureLocal(String userId) async {
+    if (!await _hasRow(userId)) await _fetchAndStore(userId);
+  }
+
   /// Yerel satırı değiştirir ve `profiles.upsert` işlemini aynı transaction'da kuyruğa alır;
   /// biri başarısız olursa ikisi de geri alınır. Yerel satır yoksa önce sunucudan bir kez
   /// alınıp uygulanır; alınamazsa [ProfileNotReadyException] fırlar (sessizce yutulmaz).
   Future<void> update(String userId, Profile Function(Profile) change) async {
-    if (!await _hasRow(userId)) await _fetchAndStore(userId);
+    await ensureLocal(userId);
     await _db.transaction(() async {
       final row = await (_db.select(
         _db.profiles,

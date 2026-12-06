@@ -21,7 +21,7 @@ class _FakeWeightRepository extends Fake implements WeightRepository {
   WeightEntry? deleteResult;
 
   @override
-  Future<void> log(LocalDate date, double kg) async {
+  Future<void> log(LocalDate date, double kg, {Profile Function(Profile)? profileChange}) async {
     logged.add((date: date, kg: kg));
   }
 
@@ -192,5 +192,26 @@ void main() {
     await t.longPress(find.text('79,2'));
     await t.pumpAndSettle();
     expect(find.text('3 Aralık kaydını sil'), findsOneWidget);
+  });
+
+  testWidgets('card deletes newest even if future dated', (t) async {
+    const tomorrowDate = '2026-12-06';
+    final repo = await _pumpCard(
+      t,
+      entries: const [
+        WeightEntry(date: _todayDate, kg: 78.4),
+        WeightEntry(date: tomorrowDate, kg: 77.9),
+      ],
+    );
+    repo.deleteResult = const WeightEntry(date: tomorrowDate, kg: 77.9);
+
+    await t.longPress(find.byKey(const Key('today-weight-latest')));
+    await t.pumpAndSettle();
+
+    expect(find.text('6 Aralık kaydını sil'), findsOneWidget);
+    await t.tap(find.byKey(const Key('weigh-in-delete-confirm')));
+    await t.pumpAndSettle();
+
+    expect(repo.deleted, [tomorrowDate]);
   });
 }

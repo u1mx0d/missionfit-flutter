@@ -6,6 +6,7 @@ import '../../app/profile_controller.dart';
 import '../../app/today_provider.dart';
 import '../../app/weight_providers.dart';
 import '../../domain/dates.dart';
+import '../../domain/onboarding_rules.dart';
 import '../../domain/units.dart';
 import '../../domain/value_input.dart';
 import '../components/dot_grid.dart';
@@ -95,14 +96,10 @@ class _WeighInSheetState extends ConsumerState<_WeighInSheet> {
     super.dispose();
   }
 
-  String _rangeErrorText() => _unit == WeightUnit.kg
-      ? 'Kilo 30–300 kg arasında olmalı.'
-      : 'Kilo 66,1–661,4 lb arasında olmalı.';
-
   String? _rangeErrorIfInvalid(double valueInUnit) {
     final kg = toKg(valueInUnit, _unit);
     if (kg < WeightRepository.minWeightKg || kg > WeightRepository.maxWeightKg) {
-      return _rangeErrorText();
+      return weightRangeMessage(_unit);
     }
     return null;
   }

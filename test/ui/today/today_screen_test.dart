@@ -69,13 +69,15 @@ class _FakeFoodQueries extends Fake implements FoodQueries {
 }
 
 class _FakeTaskQueries extends Fake implements TaskQueries {
-  _FakeTaskQueries({this.tasks = const [], this.completions = const []});
+  _FakeTaskQueries({this.tasks = const [], this.completions = const [], this.tasksStreamOverride});
 
   final List<TaskItem> tasks;
   final List<TaskCompletion> completions;
+  final Stream<List<TaskItem>> Function()? tasksStreamOverride;
 
   @override
-  Stream<List<TaskItem>> watchTasks(String userId) => Stream.value(tasks);
+  Stream<List<TaskItem>> watchTasks(String userId) =>
+      tasksStreamOverride?.call() ?? Stream.value(tasks);
 
   @override
   Stream<List<TaskCompletion>> watchCompletions(String userId, DateRange window) => Stream.value([
@@ -85,15 +87,21 @@ class _FakeTaskQueries extends Fake implements TaskQueries {
 }
 
 class _FakeWorkoutQueries extends Fake implements WorkoutQueries {
-  _FakeWorkoutQueries({this.weekly = WeeklyWorkouts.empty, this.last, this.exercises = const {}});
+  _FakeWorkoutQueries({
+    this.weekly = WeeklyWorkouts.empty,
+    this.last,
+    this.exercises = const {},
+    this.weeklyStreamOverride,
+  });
 
   final WeeklyWorkouts weekly;
   final LastWorkoutSummary? last;
   final Map<String, ExerciseOption> exercises;
+  final Stream<WeeklyWorkouts> Function()? weeklyStreamOverride;
 
   @override
   Stream<WeeklyWorkouts> watchWeeklyWorkouts(String userId, WeekWindow window) =>
-      Stream.value(weekly);
+      weeklyStreamOverride?.call() ?? Stream.value(weekly);
 
   @override
   Future<LastWorkoutSummary?> lastWorkout(String userId) async => last;
@@ -201,8 +209,10 @@ Future<(ProviderContainer, GoRouter?, _MutableToday)> _pump(
   bool failFirstWatchDay = false,
   List<TaskItem> tasks = const [],
   List<TaskCompletion> completions = const [],
+  Stream<List<TaskItem>> Function()? tasksStreamOverride,
   double burned = 0.0,
   WeeklyWorkouts weeklyWorkouts = WeeklyWorkouts.empty,
+  Stream<WeeklyWorkouts> Function()? weeklyStreamOverride,
   LastWorkoutSummary? lastWorkout,
   ActiveWorkout? activeWorkout,
   Map<String, ExerciseOption> exercises = const {},
@@ -215,6 +225,7 @@ Future<(ProviderContainer, GoRouter?, _MutableToday)> _pump(
   Brightness brightness = Brightness.dark,
   double textScale = 1.0,
   bool disableAnimations = false,
+  bool settle = true,
   // 400 dp'de AppShell'in alt bar hapı taşıyor (bilinen, ertelenmiş); testler 480 dp kullanır.
   Size size = const Size(480, 900),
 }) async {
@@ -226,11 +237,16 @@ Future<(ProviderContainer, GoRouter?, _MutableToday)> _pump(
     foodsByDate: foodsByDate ?? {_todayDate: foods},
     failFirstWatchDay: failFirstWatchDay,
   );
-  final taskQueries = _FakeTaskQueries(tasks: tasks, completions: completions);
+  final taskQueries = _FakeTaskQueries(
+    tasks: tasks,
+    completions: completions,
+    tasksStreamOverride: tasksStreamOverride,
+  );
   final workoutQueries = _FakeWorkoutQueries(
     weekly: weeklyWorkouts,
     last: lastWorkout,
     exercises: exercises,
+    weeklyStreamOverride: weeklyStreamOverride,
   );
   final workoutRepo = _FakeWorkoutRepository(activeWorkout);
   final todayNotifier = _MutableToday(today);
@@ -342,7 +358,11 @@ Future<(ProviderContainer, GoRouter?, _MutableToday)> _pump(
       ),
     );
   }
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
   return (container, router, todayNotifier);
 }
 
@@ -739,5 +759,43 @@ void main() {
     expect(find.text('1.100'), findsNWidgets(3));
     expect(find.text('kcal kaldı'), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('workout row shows error while retrying', (t) async {
+    final semantics = t.ensureSemantics();
+
+    await _pump(t, settle: false, weeklyStreamOverride: () => Stream.error(Exception('db error')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Antrenman verileri yüklenemedi.'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('today-workout')),
+        matching: find.text('Tekrar dene'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Antrenman verileri yükleniyor, Antrenman sekmesini aç'),
+      findsNothing,
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('tasks row shows error while retrying', (t) async {
+    final semantics = t.ensureSemantics();
+
+    await _pump(t, settle: false, tasksStreamOverride: () => Stream.error(Exception('db error')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Görevler yüklenemedi.'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('today-tasks')), matching: find.text('Tekrar dene')),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('Görevler yükleniyor, Görevler sekmesini aç'), findsNothing);
+    semantics.dispose();
   });
 }

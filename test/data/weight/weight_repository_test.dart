@@ -9,6 +9,7 @@ import 'package:missionfit/app/weight_providers.dart';
 import 'package:missionfit/data/db/database.dart';
 import 'package:missionfit/data/profile/profile_repository.dart';
 import 'package:missionfit/data/sync/outbox.dart';
+import 'package:missionfit/data/sync/outbox_queue.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:uuid/uuid.dart';
 
@@ -190,5 +191,37 @@ void main() {
     await c.read(weightRepositoryProvider).log(today, 76.5);
     final entries = await c.read(weightRepositoryProvider).watchAll().first;
     expect(entries, [const WeightEntry(date: '2026-12-05', kg: 76.5)]);
+  });
+
+  test('log does not fetch profile inside transaction', () async {
+    await db.delete(db.profiles).go();
+    var fetchCount = 0;
+    late List<WeightLog> weightRowsAtFetch;
+    late List<OutboxOp> outboxAtFetch;
+    final remoteProfiles = ProfileRepository(
+      db,
+      outbox,
+      clock: () => now,
+      fetchRemote: (uid) async {
+        fetchCount++;
+        weightRowsAtFetch = await db.select(db.weightLogs).get();
+        outboxAtFetch = await outbox.pending();
+        return {
+          'user_id': uid,
+          'weight_kg': 80.0,
+          'timezone': 'Europe/Istanbul',
+          'created_at': _ts,
+          'updated_at': _ts,
+        };
+      },
+    );
+    final remoteRepo = WeightRepository(db, outbox, remoteProfiles, userId: _uid, clock: () => now);
+
+    await remoteRepo.log('2026-12-04', 77.5);
+
+    expect(fetchCount, 1);
+    expect(weightRowsAtFetch, isEmpty);
+    expect(outboxAtFetch, isEmpty);
+    expect(await profileWeight(), 77.5);
   });
 }

@@ -3,7 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../domain/dates.dart';
 import '../../domain/weight_trend.dart';
-import '../db/database.dart';
+import '../db/database.dart' hide Profile;
 import '../profile/profile_repository.dart';
 import '../sync/outbox.dart';
 import '../sync/outbox_queue.dart';
@@ -71,8 +71,9 @@ class WeightRepository {
           .getSingleOrNull();
 
   /// [date] günü için [kg] tartısını ekler veya günceller; tarih en yeniyse (veya eşitse)
-  /// profilin `weightKg` alanını günceller.
-  Future<void> log(LocalDate date, double kg) async {
+  /// profilin `weightKg` alanını günceller. [profileChange] verilirse diğer profil
+  /// değişiklikleri tek güncellemede birlikte uygulanır.
+  Future<void> log(LocalDate date, double kg, {Profile Function(Profile)? profileChange}) async {
     final userId = _requireUserId;
     if (!isLocalDate(date)) {
       throw ArgumentError.value(date, 'date', 'Geçersiz tarih');
@@ -82,6 +83,8 @@ class WeightRepository {
     }
     final roundedKg = _round2(kg);
 
+    // Yerel profil satırı yoksa ağ isteği transaction dışında yapılır.
+    await _profiles.ensureLocal(userId);
     await _db.transaction(() async {
       final nowIso = _iso(_clock());
       final existing =
@@ -102,8 +105,12 @@ class WeightRepository {
       await _enqueue(id, 'upsert', _payload(row));
 
       final latest = await _latestRow(userId);
-      if (latest == null || latest.loggedOn.compareTo(date) <= 0) {
-        await _profiles.update(userId, (p) => p.copyWith(weightKg: roundedKg));
+      final isNewest = latest == null || latest.loggedOn.compareTo(date) <= 0;
+      if (isNewest || profileChange != null) {
+        await _profiles.update(userId, (p) {
+          final changed = profileChange != null ? profileChange(p) : p;
+          return isNewest ? changed.copyWith(weightKg: roundedKg) : changed;
+        });
       }
     });
   }
@@ -116,6 +123,8 @@ class WeightRepository {
       throw ArgumentError.value(date, 'date', 'Geçersiz tarih');
     }
 
+    // Yerel profil satırı yoksa ağ isteği transaction dışında yapılır.
+    await _profiles.ensureLocal(userId);
     return _db.transaction(() async {
       final existing =
           await (_db.select(_db.weightLogs)

@@ -80,40 +80,18 @@ class TodayWorkoutRow extends ConsumerWidget {
     final weeklyAsync = ref.watch(weeklyWorkoutsProvider);
     final lastAsync = ref.watch(lastWorkoutProvider);
 
+    final hasError =
+        (weeklyAsync.hasError && !weeklyAsync.hasValue) ||
+        (lastAsync.hasError && !lastAsync.hasValue);
     final loading =
         (weeklyAsync.isLoading && !weeklyAsync.hasValue) ||
         (lastAsync.isLoading && !lastAsync.hasValue);
-    final hasError =
-        !loading &&
-        ((weeklyAsync.hasError && !weeklyAsync.hasValue) ||
-            (lastAsync.hasError && !lastAsync.hasValue));
 
     final weekly = weeklyAsync.value ?? WeeklyWorkouts.empty;
     final last = lastAsync.value;
     final window = weekWindowForDate(today.date, weekStartsOn);
 
     void openTraining() => GoRouter.maybeOf(context)?.go('/antrenman');
-
-    if (loading) {
-      return _WorkoutCardShell(
-        semanticLabel: 'Antrenman verileri yükleniyor, Antrenman sekmesini aç',
-        onTap: openTraining,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _WorkoutHeader(mono: mono, trailing: null),
-            const SizedBox(height: 12),
-            Container(
-              height: 44,
-              decoration: BoxDecoration(
-                color: t.surfaceMuted,
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
 
     if (hasError) {
       return MfCard(
@@ -167,6 +145,27 @@ class TodayWorkoutRow extends ConsumerWidget {
               ),
             ),
           ),
+        ),
+      );
+    }
+
+    if (loading) {
+      return _WorkoutCardShell(
+        semanticLabel: 'Antrenman verileri yükleniyor, Antrenman sekmesini aç',
+        onTap: openTraining,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _WorkoutHeader(mono: mono, trailing: null),
+            const SizedBox(height: 12),
+            Container(
+              height: 44,
+              decoration: BoxDecoration(
+                color: t.surfaceMuted,
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ],
         ),
       );
     }

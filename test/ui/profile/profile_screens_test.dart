@@ -15,6 +15,10 @@ import 'package:missionfit/app/today_provider.dart';
 import 'package:missionfit/app/weight_providers.dart';
 import 'package:missionfit/data/auth/auth_repository.dart';
 import 'package:missionfit/data/db/database.dart';
+import 'package:missionfit/data/profile/profile_repository.dart'
+    as pr
+    show Profile, ProfileRepository;
+import 'package:missionfit/data/sync/outbox.dart';
 import 'package:missionfit/ui/profile/profile_routes.dart';
 import 'package:missionfit/ui/profile/training_style_screen.dart';
 import 'package:missionfit/ui/theme/accents.dart';
@@ -113,6 +117,31 @@ class _FakeExport extends Fake implements ExportService {
   Future<ExportResult> exportJson() async => result;
 }
 
+class _FakeWeightRepository extends Fake implements WeightRepository {
+  final List<({LocalDate date, double kg, pr.Profile Function(pr.Profile)? profileChange})> logged =
+      [];
+
+  @override
+  Future<void> log(
+    LocalDate date,
+    double kg, {
+    pr.Profile Function(pr.Profile)? profileChange,
+  }) async {
+    logged.add((date: date, kg: kg, profileChange: profileChange));
+  }
+}
+
+class _SpyProfileRepository extends pr.ProfileRepository {
+  _SpyProfileRepository(super.db, super.outbox);
+  int updateCalls = 0;
+
+  @override
+  Future<void> update(String userId, pr.Profile Function(pr.Profile) change) async {
+    updateCalls++;
+    await super.update(userId, change);
+  }
+}
+
 class _Ctx {
   _Ctx(this.container, this.router, this.auth, this.account, this.notifications, this.db);
   final AppDatabase db;
@@ -146,6 +175,8 @@ Future<_Ctx> _pump(
   ExportResult? export,
   List<KnownAccount> otherKnown = const [],
   DateTime? now,
+  WeightRepository? weightRepo,
+  pr.ProfileRepository Function(AppDatabase db)? profileRepoBuilder,
 }) async {
   tester.view.physicalSize = const Size(800, 3000);
   tester.view.devicePixelRatio = 1;
@@ -198,6 +229,9 @@ Future<_Ctx> _pump(
       deviceTimezoneProvider.overrideWith((ref) async => 'Europe/Berlin'),
       if (now != null) clockProvider.overrideWithValue(() => now),
       if (export != null) exportServiceProvider.overrideWithValue(_FakeExport(export)),
+      if (weightRepo != null) weightRepositoryProvider.overrideWithValue(weightRepo),
+      if (profileRepoBuilder != null)
+        profileRepositoryProvider.overrideWithValue(profileRepoBuilder(db)),
     ],
   );
   addTearDown(c.dispose);
@@ -279,6 +313,35 @@ void main() {
 
       final p = await ctx.profile;
       expect(p.weightKg, 74.5);
+    });
+
+    testWidgets('body goal saves weight and profile in one write', (t) async {
+      final weightRepo = _FakeWeightRepository();
+      late _SpyProfileRepository profileRepo;
+      await _pump(
+        t,
+        initial: '/profil/vucut',
+        now: DateTime.utc(2026, 12, 4, 22, 0),
+        weightRepo: weightRepo,
+        profileRepoBuilder: (db) => profileRepo = _SpyProfileRepository(db, OutboxRepository(db)),
+      );
+
+      await t.enterText(find.byKey(const Key('height')), '175');
+      await t.enterText(find.byKey(const Key('weight')), '74,5');
+      await t.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await t.pumpAndSettle();
+
+      expect(profileRepo.updateCalls, 0);
+      expect(weightRepo.logged, hasLength(1));
+      expect(weightRepo.logged.single.date, '2026-12-05');
+      expect(weightRepo.logged.single.kg, 74.5);
+      final change = weightRepo.logged.single.profileChange;
+      expect(change, isNotNull);
+
+      final updated = change!(
+        const pr.Profile(userId: 'u1', heightCm: 170, weightKg: 70, createdAt: 'x', updatedAt: 'x'),
+      );
+      expect(updated.heightCm, 175);
     });
   });
 

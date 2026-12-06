@@ -200,10 +200,10 @@ class TodayWeightCard extends ConsumerWidget {
     }
 
     final entries = entriesAsync.value ?? const <WeightEntry>[];
-    final past = entries.where((e) => e.date.compareTo(today.date) <= 0).toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+    final sorted = entries.toList()..sort((a, b) => a.date.compareTo(b.date));
+    final past = sorted.where((e) => e.date.compareTo(today.date) <= 0).toList();
 
-    if (past.isEmpty) {
+    if (sorted.isEmpty) {
       return MfCard(
         key: const Key('today-weight-card'),
         padding: const EdgeInsets.all(18),
@@ -221,7 +221,7 @@ class TodayWeightCard extends ConsumerWidget {
       );
     }
 
-    final latest = past.last;
+    final latest = sorted.last;
     final latestText = formatAmount(fromKg(latest.kg, unit));
     final changeKg = changeOverDays(past, today.date, days: 30);
     String? trendLine;

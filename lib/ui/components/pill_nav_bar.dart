@@ -49,7 +49,12 @@ class PillNavBar extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 for (var i = 0; i < items.length; i++)
-                  _Item(item: items[i], active: i == index, onTap: () => onTap(i)),
+                  if (i == index)
+                    Flexible(
+                      child: _Item(item: items[i], active: true, onTap: () => onTap(i)),
+                    )
+                  else
+                    _Item(item: items[i], active: false, onTap: () => onTap(i)),
               ],
             ),
           ),
@@ -88,6 +93,7 @@ class _Item extends StatelessWidget {
             color: active ? t.accent : Colors.transparent,
             borderRadius: BorderRadius.circular(pillNavHeight),
           ),
+          // Tek satırda dar ekranda simge sabit kalır, etiket kısalır.
           child: AnimatedSize(
             duration: _animation,
             curve: Curves.easeOutCubic,
@@ -99,10 +105,14 @@ class _Item extends StatelessWidget {
                 Icon(item.icon, size: 24, color: color),
                 if (active) ...[
                   const SizedBox(width: 8),
-                  Text(
-                    item.label,
-                    maxLines: 1,
-                    style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 14),
+                  Flexible(
+                    child: Text(
+                      item.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 14),
+                    ),
                   ),
                 ],
               ],

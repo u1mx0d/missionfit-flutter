@@ -19,7 +19,7 @@ class _FakeWeightRepository extends Fake implements WeightRepository {
   final List<({LocalDate date, double kg})> logged = [];
 
   @override
-  Future<void> log(LocalDate date, double kg) async {
+  Future<void> log(LocalDate date, double kg, {Profile Function(Profile)? profileChange}) async {
     logged.add((date: date, kg: kg));
   }
 }

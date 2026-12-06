@@ -1,12 +1,17 @@
 /// Onboarding form doğrulamaları. RN `features/onboarding/validation.ts` karşılığı.
-/// Aralıklar DB kısıtlarıyla aynı: boy 100-250 cm, kilo 30-350 kg.
+/// Aralıklar DB kısıtlarıyla aynı: boy 100-250 cm, kilo 30-300 kg.
 library;
 
 import 'age.dart';
 import 'units.dart';
 
 const heightMin = 100, heightMax = 250;
-const weightMin = 30, weightMax = 350;
+const weightMin = 30, weightMax = 300;
+
+/// Seçili birim için geçerli kilo aralığı hata iletisi.
+String weightRangeMessage(WeightUnit unit) => unit == WeightUnit.kg
+    ? 'Kilo $weightMin–$weightMax kg arasında olmalı.'
+    : 'Kilo 66,1–661,4 lb arasında olmalı.';
 
 /// "72,5" / "72.5" → 72.5; negatif, boş veya bozuk → null.
 double? parseDecimal(String input) {
@@ -30,7 +35,7 @@ String? validateHeight(String input) {
 String? validateWeight(String input) {
   final v = parseDecimal(input);
   if (v == null) return 'Kilonu kilogram olarak yaz (ör. 72,5).';
-  if (v < weightMin || v > weightMax) return 'Kilo $weightMin-$weightMax kg arasında olmalı.';
+  if (v < weightMin || v > weightMax) return weightRangeMessage(WeightUnit.kg);
   return null;
 }
 
@@ -96,12 +101,7 @@ BirthDate localToday([DateTime? now]) {
   }
   final kg = toKg(v, unit); // tek dönüşüm kaynağı: units.dart
   if (kg < weightMin || kg > weightMax) {
-    return (
-      kg: null,
-      message: unit == WeightUnit.kg
-          ? 'Kilo $weightMin-$weightMax kg arasında olmalı.'
-          : 'Kilo 67-771 lb arasında olmalı.',
-    );
+    return (kg: null, message: weightRangeMessage(unit));
   }
   return (kg: kg, message: null);
 }

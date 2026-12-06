@@ -123,9 +123,7 @@ class _BodyFormState extends ConsumerState<_BodyForm> {
     if (w.message != null) {
       next['weight'] = w.message!;
     } else if (w.kg != null && w.kg! > WeightRepository.maxWeightKg) {
-      next['weight'] = _unit == WeightUnit.kg
-          ? 'Kilo 30-300 kg arasında olmalı.'
-          : 'Kilo 67-661 lb arasında olmalı.';
+      next['weight'] = weightRangeMessage(_unit);
     }
     final y = validateBirthYear(_birthYear.text, _year);
     if (y.message != null) next['birthYear'] = y.message!;
@@ -139,32 +137,39 @@ class _BodyFormState extends ConsumerState<_BodyForm> {
     setState(() => _errors = next);
     if (next.isNotEmpty) return;
 
+    final heightCm = parseDecimal(_height.text);
+    final birthYear = y.year;
+    final sex = _sex;
+    final activity = _activity;
+    final goal = _goal;
+    final calorieTarget = target;
+    final manual = _manual;
+
+    Profile applyChange(Profile p) => p.copyWith(
+      heightCm: heightCm,
+      birthYear: birthYear,
+      sex: sex,
+      activityLevel: activity,
+      goal: goal,
+      calorieTarget: calorieTarget,
+      calorieTargetIsManual: manual,
+    );
+
     setState(() => _busy = true);
     final weightChanged = w.kg != widget.profile.weightKg;
-    final ok = await saveProfile(
-      context,
-      ref,
-      (p) => p.copyWith(
-        heightCm: parseDecimal(_height.text),
-        birthYear: y.year,
-        sex: _sex,
-        activityLevel: _activity,
-        goal: _goal,
-        calorieTarget: target,
-        calorieTargetIsManual: _manual,
-      ),
-    );
-    if (!mounted) return;
-    if (ok && weightChanged) {
+    final bool ok;
+    if (weightChanged) {
+      var succeeded = false;
       try {
         final today = ref.read(todayProvider).date;
-        await ref.read(weightRepositoryProvider).log(today, w.kg!);
+        await ref.read(weightRepositoryProvider).log(today, w.kg!, profileChange: applyChange);
+        succeeded = true;
       } catch (e) {
-        if (!mounted) return;
-        setState(() => _busy = false);
-        showSnack(context, profileSaveErrorMessage(e));
-        return;
+        if (mounted) showSnack(context, profileSaveErrorMessage(e));
       }
+      ok = succeeded;
+    } else {
+      ok = await saveProfile(context, ref, applyChange);
     }
     if (!mounted) return;
     setState(() => _busy = false);

@@ -39,36 +39,14 @@ class TodayTasksRow extends ConsumerWidget {
     final tasksAsync = ref.watch(tasksProvider);
     final completionsAsync = ref.watch(taskCompletionsProvider);
 
+    final hasError =
+        (tasksAsync.hasError && !tasksAsync.hasValue) ||
+        (completionsAsync.hasError && !completionsAsync.hasValue);
     final loading =
         (tasksAsync.isLoading && !tasksAsync.hasValue) ||
         (completionsAsync.isLoading && !completionsAsync.hasValue);
-    final hasError =
-        !loading &&
-        ((tasksAsync.hasError && !tasksAsync.hasValue) ||
-            (completionsAsync.hasError && !completionsAsync.hasValue));
 
     void openTasks() => GoRouter.maybeOf(context)?.go('/gorevler');
-
-    if (loading) {
-      return _TasksCardShell(
-        semanticLabel: 'Görevler yükleniyor, Görevler sekmesini aç',
-        onTap: openTasks,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _TasksHeader(mono: mono, trailing: null),
-            const SizedBox(height: 10),
-            Container(
-              height: 22,
-              decoration: BoxDecoration(
-                color: t.surfaceMuted,
-                borderRadius: BorderRadius.circular(6),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
 
     if (hasError) {
       return MfCard(
@@ -122,6 +100,27 @@ class TodayTasksRow extends ConsumerWidget {
               ),
             ),
           ),
+        ),
+      );
+    }
+
+    if (loading) {
+      return _TasksCardShell(
+        semanticLabel: 'Görevler yükleniyor, Görevler sekmesini aç',
+        onTap: openTasks,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _TasksHeader(mono: mono, trailing: null),
+            const SizedBox(height: 10),
+            Container(
+              height: 22,
+              decoration: BoxDecoration(
+                color: t.surfaceMuted,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          ],
         ),
       );
     }

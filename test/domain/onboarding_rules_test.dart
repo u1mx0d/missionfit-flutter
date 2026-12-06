@@ -26,12 +26,12 @@ void main() {
       expect(validateHeight('100'), isNull);
       expect(validateHeight('250'), isNull);
       expect(validateWeight('30'), isNull);
-      expect(validateWeight('350'), isNull);
+      expect(validateWeight('300'), isNull);
     });
 
     test('sınır dışı ve boş', () {
       expect(validateHeight('99'), contains('100-250'));
-      expect(validateWeight('351'), contains('30-350'));
+      expect(validateWeight('301'), 'Kilo 30–300 kg arasında olmalı.');
       expect(validateHeight(''), contains('santimetre'));
     });
   });
@@ -89,6 +89,17 @@ void main() {
     test('aralık dışı', () {
       expect(parseWeightInUnit('60', WeightUnit.lb).kg, isNull);
       expect(parseWeightInUnit('abc', WeightUnit.lb).kg, isNull);
+    });
+
+    test('weight range message kg and lb', () {
+      expect(weightRangeMessage(WeightUnit.kg), 'Kilo 30–300 kg arasında olmalı.');
+      expect(weightRangeMessage(WeightUnit.lb), 'Kilo 66,1–661,4 lb arasında olmalı.');
+    });
+
+    test('onboarding rejects 320 kg', () {
+      final result = parseWeightInUnit('320', WeightUnit.kg);
+      expect(result.kg, isNull);
+      expect(result.message, weightRangeMessage(WeightUnit.kg));
     });
   });
 
